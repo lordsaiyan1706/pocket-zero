@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -32,10 +30,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.domain.insights.CategoryAmount
 import com.pocketzero.presentation.components.CategoryVisuals
-import com.pocketzero.presentation.components.DotFont
-import com.pocketzero.presentation.components.DotMatrixText
-import com.pocketzero.presentation.components.DotScanner
 import com.pocketzero.presentation.components.EmptyState
+import com.pocketzero.presentation.components.HeroFigure
+import com.pocketzero.presentation.components.ProgressLine
+import com.pocketzero.presentation.components.Wordmark
 import com.pocketzero.presentation.components.IconAction
 import com.pocketzero.presentation.components.MonoBar
 import com.pocketzero.presentation.components.PulseDot
@@ -43,7 +41,6 @@ import com.pocketzero.presentation.components.SectionLabel
 import com.pocketzero.presentation.components.ThinDivider
 import com.pocketzero.presentation.components.TransactionRow
 import com.pocketzero.presentation.components.animatedMinor
-import com.pocketzero.presentation.components.rememberReveal
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Radii
 import com.pocketzero.presentation.theme.Spacing
@@ -104,7 +101,7 @@ private fun Header(ui: HomeUiState, onOpenSettings: () -> Unit) {
         Modifier.fillMaxWidth().statusBarsPadding().padding(start = Spacing.screen, end = Spacing.sm, top = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DotMatrixText("PZ", dot = 3.dp, gap = 1.dp)
+        Wordmark()
         Spacer(Modifier.width(10.dp))
         PulseDot(if (ui.automation.active) Pz.colors.accent else Pz.colors.tertiary, pulsing = ui.automation.active && ui.automation.processing, size = 6.dp)
         Spacer(Modifier.weight(1f))
@@ -121,19 +118,10 @@ private fun Header(ui: HomeUiState, onOpenSettings: () -> Unit) {
 private fun SpendHero(ui: HomeUiState) {
     val spent = ui.month?.spentMinor ?: 0L
     val shown = animatedMinor(spent)
-    val reveal = rememberReveal(ui.loading)
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(top = Spacing.xl)) {
         SectionLabel("Total spent this month")
-        Spacer(Modifier.height(Spacing.md))
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val text = Formatters.money(shown, ui.currency)
-            val columns = Formatters.money(spent, ui.currency).sumOf { DotFont.width(it) + 1 }
-            val density = LocalDensity.current
-            val pitch = with(density) { (maxWidth.toPx() / columns.coerceAtLeast(1)).toDp() }
-            val dot = (pitch * 0.74f).coerceIn(3.dp, 9.dp)
-            val gap = (pitch * 0.26f).coerceIn(1.dp, 3.dp)
-            DotMatrixText(text, dot = dot, gap = gap, reveal = reveal)
-        }
+        Spacer(Modifier.height(Spacing.sm))
+        HeroFigure(Formatters.money(shown, ui.currency))
         Spacer(Modifier.height(Spacing.lg))
         Row(Modifier.fillMaxWidth()) {
             Stat("Income", Formatters.money(ui.month?.incomeMinor ?: 0, ui.currency), Modifier.weight(1f), color = Pz.colors.income)
@@ -249,7 +237,7 @@ private fun AutomationCard(a: AutomationUi, onOpen: () -> Unit) {
                 },
                 style = Pz.type.label, color = c.primary, modifier = Modifier.weight(1f),
             )
-            AnimatedVisibility(a.processing) { DotScanner(dots = 8) }
+            AnimatedVisibility(a.processing) { ProgressLine() }
         }
         Spacer(Modifier.height(6.dp))
         Text(

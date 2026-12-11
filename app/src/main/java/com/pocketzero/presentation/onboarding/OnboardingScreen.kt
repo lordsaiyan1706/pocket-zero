@@ -45,19 +45,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.notification.NotificationAccess
 import com.pocketzero.presentation.components.AnimatedCheck
 import com.pocketzero.presentation.components.Chip
-import com.pocketzero.presentation.components.DotMatrixText
-import com.pocketzero.presentation.components.DotScanner
+import com.pocketzero.presentation.components.Wordmark
+import com.pocketzero.presentation.components.ProgressLine
 import com.pocketzero.presentation.components.PrimaryButton
 import com.pocketzero.presentation.components.PulseDot
 import com.pocketzero.presentation.components.SecondaryButton
 import com.pocketzero.presentation.components.SectionLabel
 import com.pocketzero.presentation.components.ToggleRow
-import com.pocketzero.presentation.components.rememberReveal
 import com.pocketzero.presentation.settings.AutomationViewModel
 import com.pocketzero.presentation.settings.InputField
 import com.pocketzero.presentation.settings.ResultSummary
@@ -70,9 +70,9 @@ import kotlinx.coroutines.launch
 private data class Intro(val glyph: String, val line1: String, val line2: String, val body: String)
 
 private val INTROS = listOf(
-    Intro("₹", "Your money.", "Automatically accounted for.", "Payments you make are recorded from the notifications your apps already send. No typing every coffee."),
-    Intro("+", "Every payment.", "Captured intelligently.", "UPI, cards, wallets and bank alerts are read on your phone, sorted into categories and kept in one quiet ledger."),
-    Intro("1", "No duplicates.", "Just your actual spending.", "When your UPI app, your bank and an SMS all report the same payment, you see it once."),
+    Intro("01", "Your money.", "Automatically accounted for.", "Payments you make are recorded from the notifications your apps already send. No typing every coffee."),
+    Intro("02", "Every payment.", "Captured intelligently.", "UPI, cards, wallets and bank alerts are read on your phone, sorted into categories and kept in one quiet ledger."),
+    Intro("03", "No duplicates.", "Just your actual spending.", "When your UPI app, your bank and an SMS all report the same payment, you see it once."),
 )
 
 private enum class Step { ACCESS, SOURCES, CURRENCY, BALANCE, CONFIRM }
@@ -102,18 +102,17 @@ internal fun IntroPager(onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(Spacing.screen), verticalAlignment = Alignment.CenterVertically) {
-            DotMatrixText("PZ", dot = 3.dp, gap = 1.dp)
+            Wordmark()
             Spacer(Modifier.weight(1f))
             Text("SKIP", style = Pz.type.label, color = Pz.colors.secondary, modifier = Modifier.clickable(onClick = onDone).padding(12.dp))
         }
         HorizontalPager(pager, Modifier.weight(1f)) { page ->
             val intro = INTROS[page]
-            val reveal = rememberReveal(page, 900)
             Column(Modifier.fillMaxSize().padding(horizontal = Spacing.screen), verticalArrangement = Arrangement.Center) {
-                DotMatrixText(intro.glyph, dot = 14.dp, gap = 4.dp, reveal = reveal, offColor = Pz.colors.dotOff)
-                Spacer(Modifier.height(Spacing.xxl))
-                Text(intro.line1, style = Pz.type.display, color = Pz.colors.primary)
-                Text(intro.line2, style = Pz.type.display, color = Pz.colors.secondary)
+                Text(intro.glyph, style = Pz.type.label, color = Pz.colors.accent)
+                Spacer(Modifier.height(Spacing.lg))
+                Text(intro.line1, style = Pz.type.hero.copy(fontSize = 44.sp, lineHeight = 50.sp), color = Pz.colors.primary)
+                Text(intro.line2, style = Pz.type.hero.copy(fontSize = 44.sp, lineHeight = 50.sp), color = Pz.colors.secondary)
                 Spacer(Modifier.height(Spacing.lg))
                 Text(intro.body, style = Pz.type.body, color = Pz.colors.secondary)
             }
@@ -261,7 +260,7 @@ private fun ConfirmStep(automation: AutomationViewModel, onFinish: (Boolean) -> 
                     )
                     Spacer(Modifier.height(Spacing.md))
                     when {
-                        awaiting -> Row(verticalAlignment = Alignment.CenterVertically) { DotScanner(); Spacer(Modifier.width(Spacing.md)); Text("Listening…", style = Pz.type.bodySmall, color = Pz.colors.secondary) }
+                        awaiting -> Row(verticalAlignment = Alignment.CenterVertically) { ProgressLine(); Spacer(Modifier.width(Spacing.md)); Text("Listening…", style = Pz.type.bodySmall, color = Pz.colors.secondary) }
                         else -> SecondaryButton("Run test", {
                             if (!canNotify && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else automation.runTest()
                         }, Modifier.fillMaxWidth())

@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.domain.models.ReviewStatus
 import com.pocketzero.domain.models.TimeSource
@@ -41,8 +42,8 @@ import com.pocketzero.domain.parsers.SourceRegistry
 import com.pocketzero.presentation.add.EntrySheet
 import com.pocketzero.presentation.components.CategoryVisuals
 import com.pocketzero.presentation.components.Chip
-import com.pocketzero.presentation.components.DotLoader
-import com.pocketzero.presentation.components.DotMatrixText
+import com.pocketzero.presentation.components.Spinner
+import com.pocketzero.presentation.components.HeroFigure
 import com.pocketzero.presentation.components.IconAction
 import com.pocketzero.presentation.components.PrimaryButton
 import com.pocketzero.presentation.components.ScreenHeader
@@ -54,7 +55,6 @@ import com.pocketzero.presentation.components.ToggleRow
 import com.pocketzero.presentation.components.TransactionRow
 import com.pocketzero.presentation.components.isMoneyIn
 import com.pocketzero.presentation.components.isNeutral
-import com.pocketzero.presentation.components.rememberReveal
 import com.pocketzero.presentation.components.title
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Radii
@@ -93,7 +93,7 @@ fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onOpenTransacti
         }
         if (tx == null) {
             if (s.loaded) Text("This transaction no longer exists.", style = Pz.type.body, color = Pz.colors.secondary, modifier = Modifier.padding(Spacing.screen))
-            else DotLoader(Modifier.padding(Spacing.screen))
+            else Spinner(Modifier.padding(Spacing.screen))
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize()) {
@@ -244,17 +244,16 @@ fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onOpenTransacti
 
 @Composable
 private fun Hero(tx: Transaction, s: DetailState, onCategory: () -> Unit) {
-    val reveal = rememberReveal(tx.id, 500)
     Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.md)) {
         SectionLabel(typeLabel(tx.type) + if (tx.isNeutral()) " · not counted as spending" else "")
         Spacer(Modifier.height(Spacing.md))
         val sign = when { tx.isNeutral() -> ""; tx.isMoneyIn() -> "+"; else -> "-" }
-        DotMatrixText(
-            sign + Formatters.money(tx.amountMinor, tx.currency), dot = 5.dp, gap = 1.5.dp, reveal = reveal,
+        HeroFigure(
+            sign + Formatters.money(tx.amountMinor, tx.currency), maxSize = 48.sp,
             color = if (tx.isMoneyIn()) Pz.colors.income else Pz.colors.primary,
         )
         Spacer(Modifier.height(Spacing.md))
-        Text(tx.title(), style = Pz.type.display.copy(fontSize = Pz.type.title.fontSize * 1.4f), color = Pz.colors.primary)
+        Text(tx.title(), style = Pz.type.display, color = Pz.colors.primary)
         Spacer(Modifier.height(4.dp))
         val time = if (tx.timeSource == TimeSource.PARSED_DATE_ONLY) Formatters.fullDate(tx.occurredAt) else Formatters.fullDate(tx.occurredAt) + " · " + Formatters.time(tx.occurredAt)
         Text(time, style = Pz.type.mono, color = Pz.colors.secondary)

@@ -84,7 +84,7 @@ fun ScreenHeader(
             IconAction("back", "Back", onBack)
             Spacer(Modifier.width(Spacing.sm))
         }
-        Text(title.uppercase(), style = Pz.type.label.copy(letterSpacing = Pz.type.label.letterSpacing), color = Pz.colors.primary, modifier = Modifier.weight(1f))
+        Text(title, style = Pz.type.display, color = Pz.colors.primary, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -98,7 +98,7 @@ fun IconAction(icon: String, description: String, onClick: () -> Unit, modifier:
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { PixelIcon(icon, size = 16.dp, color = color) }
+    ) { AppIcon(icon, size = 22.dp, color = color) }
 }
 
 /** Animates between monetary values, counting through intermediate amounts. */
@@ -129,7 +129,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
             .padding(horizontal = Spacing.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text.uppercase(), style = Pz.type.label.copy(letterSpacing = Pz.type.label.letterSpacing), color = if (enabled) Pz.colors.background else Pz.colors.tertiary)
+        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) Pz.colors.background else Pz.colors.tertiary)
     }
 }
 
@@ -144,7 +144,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             .padding(horizontal = Spacing.lg),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text.uppercase(), style = Pz.type.label, color = if (enabled) color else Pz.colors.tertiary)
+        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) color else Pz.colors.tertiary)
     }
 }
 
@@ -157,7 +157,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             .clickable(role = Role.Checkbox, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(text.uppercase(), style = Pz.type.label, color = if (selected) Pz.colors.background else Pz.colors.primary)
+        Text(text, style = Pz.type.bodySmall, color = if (selected) Pz.colors.background else Pz.colors.primary)
     }
 }
 
@@ -179,7 +179,7 @@ fun SettingRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            PixelIcon(icon, size = 16.dp, color = Pz.colors.secondary)
+            AppIcon(icon, size = 20.dp, color = Pz.colors.secondary)
             Spacer(Modifier.width(Spacing.md))
         }
         Column(Modifier.weight(1f)) {
@@ -190,7 +190,7 @@ fun SettingRow(
             Text(value, style = Pz.type.mono, color = Pz.colors.secondary, maxLines = 1)
             Spacer(Modifier.width(Spacing.sm))
         }
-        if (trailing != null) trailing() else if (onClick != null) PixelIcon("chevron", size = 10.dp, color = Pz.colors.tertiary)
+        if (trailing != null) trailing() else if (onClick != null) AppIcon("chevron", size = 18.dp, color = Pz.colors.tertiary)
     }
 }
 
@@ -233,7 +233,7 @@ private fun Pz_dim(c: Color) = c.copy(alpha = 0.12f)
 object CategoryVisuals {
     fun icon(categoryId: String, categories: Map<String, Category>): String {
         val icon = categories[categoryId]?.icon ?: "dot"
-        return if (PixelIcons.has(icon)) icon else "dot"
+        return if (AppIcons.has(icon)) icon else "dot"
     }
 
     fun name(categoryId: String, categories: Map<String, Category>): String = categories[categoryId]?.name ?: categoryId.replaceFirstChar { it.uppercase() }
@@ -288,10 +288,10 @@ fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(36.dp).border(0.75.dp, c.divider, RoundedCornerShape(Radii.md)),
+            Modifier.size(40.dp).background(c.surfaceRaised, RoundedCornerShape(Radii.pill)),
             contentAlignment = Alignment.Center,
         ) {
-            PixelIcon(CategoryVisuals.icon(tx.categoryId, categories), size = 14.dp, color = if (tx.reviewStatus == ReviewStatus.SUGGESTED) c.tertiary else c.primary)
+            AppIcon(CategoryVisuals.icon(tx.categoryId, categories), size = 18.dp, color = if (tx.reviewStatus == ReviewStatus.SUGGESTED) c.tertiary else c.primary)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -310,7 +310,7 @@ fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: 
                 }
                 if (tx.isRecurring) {
                     Spacer(Modifier.width(6.dp))
-                    PixelIcon("repeat", size = 9.dp, color = c.tertiary)
+                    AppIcon("repeat", size = 12.dp, color = c.tertiary)
                 }
             }
             Spacer(Modifier.height(2.dp))
@@ -329,9 +329,7 @@ fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: 
 @Composable
 fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().padding(Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        DotMatrixText("0", dot = 5.dp, color = Pz.colors.tertiary)
-        Spacer(Modifier.height(Spacing.sm))
-        Text(title, style = Pz.type.title, color = Pz.colors.primary)
+        Text(title, style = Pz.type.display, color = Pz.colors.primary)
         Text(body, style = Pz.type.bodySmall, color = Pz.colors.secondary)
     }
 }

@@ -47,10 +47,10 @@ import androidx.paging.compose.itemKey
 import com.pocketzero.data.repositories.ActivityKind
 import com.pocketzero.domain.parsers.SourceRegistry
 import com.pocketzero.presentation.components.Chip
-import com.pocketzero.presentation.components.DotLoader
+import com.pocketzero.presentation.components.Spinner
 import com.pocketzero.presentation.components.EmptyState
 import com.pocketzero.presentation.components.IconAction
-import com.pocketzero.presentation.components.PixelIcon
+import com.pocketzero.presentation.components.AppIcon
 import com.pocketzero.presentation.components.PrimaryButton
 import com.pocketzero.presentation.components.ScreenHeader
 import com.pocketzero.presentation.components.SecondaryButton
@@ -99,7 +99,7 @@ fun ActivityScreen(viewModel: ActivityViewModel, initialKind: ActivityKind?, onO
                 }
             }
             if (items.loadState.refresh is LoadState.Loading && items.itemCount == 0) {
-                item { Box(Modifier.fillMaxWidth().padding(Spacing.xl), contentAlignment = Alignment.Center) { DotLoader() } }
+                item { Box(Modifier.fillMaxWidth().padding(Spacing.xl), contentAlignment = Alignment.Center) { Spinner() } }
             } else if (items.loadState.refresh is LoadState.NotLoading && items.itemCount == 0) {
                 item {
                     EmptyState(
@@ -120,7 +120,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
         Modifier.padding(horizontal = Spacing.screen).fillMaxWidth().border(0.75.dp, Pz.colors.divider, RoundedCornerShape(Radii.pill)).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PixelIcon("search", size = 14.dp, color = Pz.colors.secondary)
+        AppIcon("search", size = 14.dp, color = Pz.colors.secondary)
         Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text("Search merchant, note or reference", style = Pz.type.body, color = Pz.colors.tertiary)

@@ -31,8 +31,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.notification.NotificationAccess
 import com.pocketzero.presentation.MainViewModel
-import com.pocketzero.presentation.components.DotLoader
-import com.pocketzero.presentation.components.DotMatrixText
+import com.pocketzero.presentation.components.Spinner
+import com.pocketzero.presentation.components.Wordmark
 import com.pocketzero.presentation.components.PrimaryButton
 import com.pocketzero.presentation.navigation.MainNavigation
 import com.pocketzero.presentation.onboarding.OnboardingScreen
@@ -58,7 +58,7 @@ class MainActivity : FragmentActivity() {
                 Box(Modifier.fillMaxSize().background(Pz.colors.background)) {
                     val s = settings
                     when {
-                        s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { DotLoader() }
+                        s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
                         !s.onboardingComplete -> OnboardingScreen(hiltViewModel(), hiltViewModel())
                         s.biometricLock && !unlocked -> LockScreen()
                         else -> MainNavigation()
@@ -86,7 +86,7 @@ class MainActivity : FragmentActivity() {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            DotMatrixText("PZ", dot = 8.dp, gap = 2.dp)
+            Wordmark(style = Pz.type.display)
             Spacer(Modifier.height(24.dp))
             Text("LOCKED", style = Pz.type.label, color = Pz.colors.secondary)
             Spacer(Modifier.height(48.dp))

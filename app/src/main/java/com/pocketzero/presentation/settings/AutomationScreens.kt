@@ -38,7 +38,7 @@ import com.pocketzero.domain.engine.ProcessingResult
 import com.pocketzero.domain.models.ProcessingStatus
 import com.pocketzero.notification.NotificationAccess
 import com.pocketzero.presentation.components.AnimatedCheck
-import com.pocketzero.presentation.components.DotScanner
+import com.pocketzero.presentation.components.ProgressLine
 import com.pocketzero.presentation.components.PrimaryButton
 import com.pocketzero.presentation.components.PulseDot
 import com.pocketzero.presentation.components.ScreenHeader
@@ -154,7 +154,7 @@ fun AutomationScreen(viewModel: AutomationViewModel, onBack: () -> Unit) {
                     )
                     Spacer(Modifier.height(Spacing.md))
                     when {
-                        awaiting -> Row(verticalAlignment = Alignment.CenterVertically) { DotScanner(); Spacer(Modifier.width(Spacing.md)); Text("Listening…", style = Pz.type.bodySmall, color = Pz.colors.secondary) }
+                        awaiting -> Row(verticalAlignment = Alignment.CenterVertically) { ProgressLine(); Spacer(Modifier.width(Spacing.md)); Text("Listening…", style = Pz.type.bodySmall, color = Pz.colors.secondary) }
                         else -> PrimaryButton(
                             "Run test",
                             {

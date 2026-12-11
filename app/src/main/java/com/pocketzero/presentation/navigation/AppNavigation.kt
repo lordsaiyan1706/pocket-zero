@@ -52,7 +52,7 @@ import androidx.navigation.navArgument
 import com.pocketzero.data.repositories.ActivityKind
 import com.pocketzero.presentation.activity.ActivityScreen
 import com.pocketzero.presentation.add.EntrySheet
-import com.pocketzero.presentation.components.PixelIcon
+import com.pocketzero.presentation.components.AppIcon
 import com.pocketzero.presentation.components.ThinDivider
 import com.pocketzero.presentation.detail.DetailScreen
 import com.pocketzero.presentation.home.HomeScreen
@@ -183,11 +183,9 @@ private fun BottomBar(current: String?, nav: NavHostController) {
                         .padding(top = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    PixelIcon(tab.icon, size = 18.dp, color = color)
-                    Spacer(Modifier.height(6.dp))
-                    Text(tab.label.uppercase(), style = Pz.type.label.copy(letterSpacing = Pz.type.label.letterSpacing * 0.6f), color = color)
+                    AppIcon(tab.icon, size = 22.dp, color = color)
                     Spacer(Modifier.height(4.dp))
-                    Box(Modifier.size(3.dp).clip(RoundedCornerShape(Radii.pill)).background(if (selected) Pz.colors.accent else Pz.colors.background))
+                    Text(tab.label, style = Pz.type.bodySmall.copy(fontSize = Pz.type.label.fontSize), color = color)
                 }
             }
         }
@@ -205,5 +203,5 @@ private fun AddButton(onClick: () -> Unit) {
             .clickable(role = Role.Button) { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onClick() }
             .semantics { contentDescription = "Add transaction" },
         contentAlignment = Alignment.Center,
-    ) { PixelIcon("plus", size = 16.dp, color = Pz.colors.background) }
+    ) { AppIcon("plus", size = 24.dp, color = Pz.colors.background) }
 }

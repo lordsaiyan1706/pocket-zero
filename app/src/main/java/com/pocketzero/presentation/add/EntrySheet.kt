@@ -49,6 +49,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.domain.models.CategoryType
@@ -56,8 +57,8 @@ import com.pocketzero.domain.models.PaymentMethod
 import com.pocketzero.domain.models.TransactionType
 import com.pocketzero.presentation.components.AnimatedCheck
 import com.pocketzero.presentation.components.Chip
-import com.pocketzero.presentation.components.DotMatrixText
-import com.pocketzero.presentation.components.PixelIcon
+import com.pocketzero.presentation.components.HeroFigure
+import com.pocketzero.presentation.components.AppIcon
 import com.pocketzero.presentation.components.PrimaryButton
 import com.pocketzero.presentation.components.SectionLabel
 import com.pocketzero.presentation.theme.Pz
@@ -116,7 +117,7 @@ fun EntrySheet(editId: String?, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(Spacing.lg))
                 AnimatedContent(s.amountText.isEmpty(), label = "amt") { empty ->
                     val display = if (empty) Formatters.symbol(s.currency) + "0" else Formatters.symbol(s.currency) + s.amountText
-                    DotMatrixText(display, dot = 6.dp, gap = 2.dp, color = if (empty) Pz.colors.tertiary else Pz.colors.primary)
+                    HeroFigure(display, maxSize = 48.sp, color = if (empty) Pz.colors.tertiary else Pz.colors.primary)
                 }
                 s.error?.let { Text(it, style = Pz.type.label, color = Pz.colors.expense, modifier = Modifier.padding(top = 6.dp)) }
                 Spacer(Modifier.height(Spacing.lg))
@@ -224,8 +225,8 @@ private fun Keypad(onKey: (String) -> Unit) {
                             .semantics { contentDescription = if (k == "⌫") "Delete" else k },
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (k == "⌫") PixelIcon("back", size = 14.dp, color = Pz.colors.secondary)
-                        else Text(k, style = Pz.type.monoLarge, color = Pz.colors.primary, textAlign = TextAlign.Center)
+                        if (k == "⌫") AppIcon("back", size = 14.dp, color = Pz.colors.secondary)
+                        else Text(k, style = Pz.type.monoLarge.copy(fontFamily = Pz.type.body.fontFamily, fontSize = Pz.type.monoLarge.fontSize * 0.9f), color = Pz.colors.primary, textAlign = TextAlign.Center)
                     }
                 }
             }

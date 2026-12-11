@@ -6,8 +6,9 @@ Pocket Zero is a minimal, privacy-first Android expense tracker. It reads the pa
 card, wallet and messaging apps already post, extracts the transaction, removes duplicates and keeps a clean ledger.
 You open the app to see where your money went, not to type in every coffee.
 
-The look follows the Nothing OS design language: black and white, dot-matrix numerals, thin lines, and red and green
-used sparingly. No proprietary assets are used. The dot-matrix type and pixel icons are drawn in code.
+The look is clean and minimal: black and white, a serif display face for the big figures and headings, a plain sans
+for everything else, thin line icons, simple bars, and red and green used sparingly. It uses the device's own serif and
+sans fonts, so no font files are bundled.
 
 | Home | Insights | Activity | Onboarding |
 |---|---|---|---|

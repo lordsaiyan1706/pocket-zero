@@ -15,7 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Monochrome palette. Red and green are reserved for money direction and the single accent dot. */
+/** Monochrome palette. Red and green are reserved for money direction and a single accent. */
 @Immutable
 data class PzColors(
     val background: Color,
@@ -25,7 +25,8 @@ data class PzColors(
     val secondary: Color,
     val tertiary: Color,
     val divider: Color,
-    val dotOff: Color,
+    /** Empty part of bars and tracks. */
+    val track: Color,
     val expense: Color,
     val income: Color,
     val accent: Color,
@@ -40,7 +41,7 @@ val DarkPz = PzColors(
     secondary = Color(0xFF9A9A9A),
     tertiary = Color(0xFF5C5C5C),
     divider = Color(0xFF242424),
-    dotOff = Color(0xFF1E1E1E),
+    track = Color(0xFF1C1C1C),
     expense = Color(0xFFE5484D),
     income = Color(0xFF4CC38A),
     accent = Color(0xFFD71921),
@@ -55,7 +56,7 @@ val LightPz = PzColors(
     secondary = Color(0xFF6B6B6B),
     tertiary = Color(0xFFA3A3A3),
     divider = Color(0xFFDDDDDA),
-    dotOff = Color(0xFFE3E3E0),
+    track = Color(0xFFE6E6E3),
     expense = Color(0xFFC6282E),
     income = Color(0xFF1F8A5B),
     accent = Color(0xFFD71921),
@@ -64,26 +65,31 @@ val LightPz = PzColors(
 
 @Immutable
 data class PzType(
+    /** Serif display for the hero figure and screen titles. */
+    val hero: TextStyle,
     val display: TextStyle,
     val title: TextStyle,
     val body: TextStyle,
     val bodySmall: TextStyle,
+    /** Small uppercase caption. */
     val label: TextStyle,
+    /** Tabular figures for amounts and times. */
     val mono: TextStyle,
     val monoLarge: TextStyle,
 )
 
+private val Serif = FontFamily.Serif
 private val Sans = FontFamily.SansSerif
-private val Mono = FontFamily.Monospace
 
 val DefaultPzType = PzType(
-    display = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Light, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.5).sp),
-    title = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 24.sp),
+    hero = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 56.sp, lineHeight = 60.sp, letterSpacing = (-1).sp, fontFeatureSettings = "lnum, tnum"),
+    display = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.4).sp),
+    title = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp),
     body = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp),
     bodySmall = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
-    label = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.4.sp),
-    mono = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum"),
-    monoLarge = TextStyle(fontFamily = Mono, fontWeight = FontWeight.Normal, fontSize = 20.sp, lineHeight = 26.sp, fontFeatureSettings = "tnum"),
+    label = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.1.sp),
+    mono = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = "tnum"),
+    monoLarge = TextStyle(fontFamily = Serif, fontWeight = FontWeight.Normal, fontSize = 24.sp, lineHeight = 28.sp, fontFeatureSettings = "lnum, tnum"),
 )
 
 object Spacing {

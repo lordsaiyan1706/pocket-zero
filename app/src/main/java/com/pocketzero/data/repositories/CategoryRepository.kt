@@ -16,8 +16,8 @@ class CategoryRepository @Inject constructor(private val db: PocketZeroDatabase)
     val categories: Flow<List<Category>> = db.categoryDao().observeAll().map { l -> l.map { it.toDomain() } }
     val userRules: Flow<List<MerchantRule>> = db.merchantRuleDao().observeUserRules().map { l -> l.map { it.toDomain() } }
 
-    /** Idempotent: inserts default categories that do not exist yet (also covers categories added in updates). */
-    suspend fun seedDefaults() = db.categoryDao().insertIgnore(DefaultCategories.all.map { it.toEntity() })
+    /** Idempotent: writes the built-in categories, so new ones and refreshed names/icons arrive with updates. */
+    suspend fun seedDefaults() = db.categoryDao().upsert(DefaultCategories.all.map { it.toEntity() })
 
     suspend fun deleteRule(id: String) = db.merchantRuleDao().delete(id)
 }

@@ -23,13 +23,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.domain.insights.InsightsCalculator
 import com.pocketzero.presentation.components.CategoryVisuals
-import com.pocketzero.presentation.components.DotLoader
+import com.pocketzero.presentation.components.HeroFigure
+import com.pocketzero.presentation.components.Spinner
 import com.pocketzero.presentation.components.IconAction
 import com.pocketzero.presentation.components.MonoBar
-import com.pocketzero.presentation.components.PixelIcon
+import com.pocketzero.presentation.components.AppIcon
 import com.pocketzero.presentation.components.ScreenHeader
 import com.pocketzero.presentation.components.SectionLabel
 import com.pocketzero.presentation.components.ThinDivider
@@ -38,7 +40,6 @@ import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Spacing
 import com.pocketzero.utils.Formatters
 import kotlin.math.abs
-import kotlin.math.ceil
 
 @Composable
 fun InsightsScreen(viewModel: InsightsViewModel) {
@@ -57,14 +58,15 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
         }
         val summary = s.summary
         if (s.loading || summary == null) {
-            DotLoader(Modifier.padding(Spacing.screen))
+            Spinner(Modifier.padding(Spacing.screen))
             return@Column
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Column(Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg)) {
                     SectionLabel("Spent")
-                    Text(Formatters.money(animatedMinor(summary.spentMinor), s.currency), style = Pz.type.display, color = Pz.colors.primary)
+                    Spacer(Modifier.height(Spacing.sm))
+                    HeroFigure(Formatters.money(animatedMinor(summary.spentMinor), s.currency), maxSize = 48.sp)
                     s.previous?.let { p ->
                         if (p.spentMinor > 0) {
                             val pct = InsightsCalculator.percentChange(p.spentMinor, summary.spentMinor)
@@ -120,13 +122,13 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                     }
                 }
             }
-            item { Section("Daily spending") { DailyDots(summary.daily.map { it.amountMinor }) } }
+            item { Section("Daily spending") { DailyBars(summary.daily.map { it.amountMinor }) } }
             if (summary.byCategory.isNotEmpty()) {
                 item { SectionLabel("Categories", Modifier.padding(start = Spacing.screen, top = Spacing.xl, bottom = Spacing.md)) }
                 items(summary.byCategory, key = { "c" + it.categoryId }) { c ->
                     Column(Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            PixelIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 12.dp, color = Pz.colors.secondary)
+                            AppIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 12.dp, color = Pz.colors.secondary)
                             Spacer(Modifier.width(Spacing.sm))
                             Text(CategoryVisuals.name(c.categoryId, s.categories), style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
                             Text("${(c.share * 100).toInt()}%", style = Pz.type.label, color = Pz.colors.tertiary)
@@ -160,7 +162,7 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
             }
             items(s.recurring, key = { "r" + it.merchantKey + it.currency }) { r ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PixelIcon("repeat", size = 12.dp, color = Pz.colors.secondary)
+                    AppIcon("repeat", size = 12.dp, color = Pz.colors.secondary)
                     Spacer(Modifier.width(Spacing.md))
                     Column(Modifier.weight(1f)) {
                         Text(r.merchant, style = Pz.type.body, color = Pz.colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -200,31 +202,25 @@ private fun Metric(label: String, value: String, modifier: Modifier, sub: String
     }
 }
 
-/** Six columns of dots; the selected (last) month is lit fully white. */
+/** Six monthly bars; the selected (last) month is solid, earlier months are muted. */
 @Composable
 private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: String) {
     val max = trend.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-    val rows = 12
     val on = Pz.colors.primary
-    val dim = Pz.colors.secondary
-    val off = Pz.colors.dotOff
+    val muted = Pz.colors.tertiary
+    val track = Pz.colors.track
     val description = trend.joinToString { "${Formatters.shortMonth(it.first.atDay(1))} ${Formatters.money(it.second, currency, false)}" }
     Column(Modifier.semantics { contentDescription = "Monthly spending: $description" }) {
         Canvas(Modifier.fillMaxWidth().height(132.dp)) {
             val colW = size.width / trend.size.coerceAtLeast(1)
-            val pitch = size.height / rows
-            val r = pitch * 0.32f
+            val barW = colW * 0.16f
+            val radius = androidx.compose.ui.geometry.CornerRadius(barW / 2, barW / 2)
             trend.forEachIndexed { i, (_, v) ->
-                val lit = if (v <= 0) 0 else ceil(v.toDouble() / max * rows).toInt().coerceIn(1, rows)
-                val isLast = i == trend.lastIndex
-                for (row in 0 until rows) {
-                    val fromBottom = rows - row
-                    val cx = i * colW + colW / 2
-                    val cy = row * pitch + pitch / 2
-                    for (dx in listOf(-1, 0, 1)) {
-                        val color = if (fromBottom <= lit) (if (isLast) on else dim) else off
-                        drawCircle(color, r, Offset(cx + dx * pitch * 0.85f, cy))
-                    }
+                val left = i * colW + (colW - barW) / 2
+                drawRoundRect(track, Offset(left, 0f), androidx.compose.ui.geometry.Size(barW, size.height), radius)
+                if (v > 0) {
+                    val h = (v.toFloat() / max * size.height).coerceAtLeast(barW)
+                    drawRoundRect(if (i == trend.lastIndex) on else muted, Offset(left, size.height - h), androidx.compose.ui.geometry.Size(barW, h), radius)
                 }
             }
         }
@@ -233,30 +229,29 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
             trend.forEach { (m, v) ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(Formatters.shortMonth(m.atDay(1)), style = Pz.type.label, color = Pz.colors.secondary)
-                    Text(Formatters.compact(v, currency), style = Pz.type.label, color = Pz.colors.tertiary)
+                    Text(Formatters.compact(v, currency), style = Pz.type.bodySmall, color = Pz.colors.tertiary)
                 }
             }
         }
     }
 }
 
-/** One dot column per day of the month, height proportional to spending. */
+/** One thin bar per day of the month, height proportional to spending. */
 @Composable
-private fun DailyDots(values: List<Long>) {
+private fun DailyBars(values: List<Long>) {
     val max = values.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val rows = 8
     val on = Pz.colors.primary
-    val off = Pz.colors.dotOff
+    val track = Pz.colors.track
     Canvas(Modifier.fillMaxWidth().height(72.dp)) {
         if (values.isEmpty()) return@Canvas
         val colW = size.width / values.size
-        val pitch = size.height / rows
-        val r = minOf(colW, pitch) * 0.32f
+        val barW = (colW * 0.5f).coerceAtLeast(2f)
         values.forEachIndexed { i, v ->
-            val lit = if (v <= 0) 0 else ceil(v.toDouble() / max * rows).toInt().coerceIn(1, rows)
-            for (row in 0 until rows) {
-                val fromBottom = rows - row
-                drawCircle(if (fromBottom <= lit) on else off, r, Offset(i * colW + colW / 2, row * pitch + pitch / 2))
+            val x = i * colW + colW / 2
+            drawLine(track, Offset(x, size.height), Offset(x, 0f), barW, androidx.compose.ui.graphics.StrokeCap.Round)
+            if (v > 0) {
+                val h = (v.toFloat() / max * size.height).coerceAtLeast(barW)
+                drawLine(on, Offset(x, size.height), Offset(x, size.height - h), barW, androidx.compose.ui.graphics.StrokeCap.Round)
             }
         }
     }
