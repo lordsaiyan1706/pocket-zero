@@ -1,0 +1,151 @@
+package com.pocketzero.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.pocketzero.domain.models.ApprovalMode
+import com.pocketzero.domain.models.EngineSettings
+import com.pocketzero.domain.models.SelfIdentity
+import com.pocketzero.domain.parsers.SourceRegistry
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+data class AppSettings(
+    val onboardingComplete: Boolean = false,
+    val automationEnabled: Boolean = true,
+    val autoCategorize: Boolean = true,
+    val approvalMode: ApprovalMode = ApprovalMode.BALANCED,
+    val duplicateWindowMinutes: Int = 15,
+    val currency: String = "INR",
+    val monthlyBudgetMinor: Long? = null,
+    val startingBalanceMinor: Long? = null,
+    val enabledSources: Set<String> = SourceRegistry.defaultEnabled,
+    val customSources: Set<String> = emptySet(),
+    val storeRawText: Boolean = true,
+    val rawTextRetentionDays: Int = 30,
+    val biometricLock: Boolean = false,
+    val countCashAsSpending: Boolean = true,
+    val selfNames: Set<String> = emptySet(),
+    val selfVpas: Set<String> = emptySet(),
+    val selfAccounts: Set<String> = emptySet(),
+    val developerMode: Boolean = false,
+) {
+    fun engineSettings() = EngineSettings(
+        approvalMode = approvalMode,
+        duplicateWindowMinutes = duplicateWindowMinutes,
+        autoCategorize = autoCategorize,
+        storeOriginalText = storeRawText,
+        selfIdentity = SelfIdentity(selfNames, selfVpas.map { it.lowercase() }.toSet(), selfAccounts),
+        defaultCurrency = currency,
+    )
+
+    fun isSourceEnabled(packageName: String) = packageName in enabledSources
+}
+
+@Singleton
+class SettingsRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+    private object Keys {
+        val onboarding = booleanPreferencesKey("onboarding_complete")
+        val automation = booleanPreferencesKey("automation_enabled")
+        val autoCategorize = booleanPreferencesKey("auto_categorize")
+        val approval = stringPreferencesKey("approval_mode")
+        val dupWindow = intPreferencesKey("duplicate_window_minutes")
+        val currency = stringPreferencesKey("currency")
+        val budget = longPreferencesKey("monthly_budget_minor")
+        val startingBalance = longPreferencesKey("starting_balance_minor")
+        val enabledSources = stringSetPreferencesKey("enabled_sources")
+        val customSources = stringSetPreferencesKey("custom_sources")
+        val storeRaw = booleanPreferencesKey("store_raw_text")
+        val retention = intPreferencesKey("raw_text_retention_days")
+        val biometric = booleanPreferencesKey("biometric_lock")
+        val countCash = booleanPreferencesKey("count_cash_as_spending")
+        val selfNames = stringSetPreferencesKey("self_names")
+        val selfVpas = stringSetPreferencesKey("self_vpas")
+        val selfAccounts = stringSetPreferencesKey("self_accounts")
+        val developer = booleanPreferencesKey("developer_mode")
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { p ->
+            val d = AppSettings()
+            AppSettings(
+                onboardingComplete = p[Keys.onboarding] ?: d.onboardingComplete,
+                automationEnabled = p[Keys.automation] ?: d.automationEnabled,
+                autoCategorize = p[Keys.autoCategorize] ?: d.autoCategorize,
+                approvalMode = p[Keys.approval]?.let { v -> ApprovalMode.entries.firstOrNull { it.name == v } } ?: d.approvalMode,
+                duplicateWindowMinutes = p[Keys.dupWindow] ?: d.duplicateWindowMinutes,
+                currency = p[Keys.currency] ?: d.currency,
+                monthlyBudgetMinor = p[Keys.budget],
+                startingBalanceMinor = p[Keys.startingBalance],
+                enabledSources = p[Keys.enabledSources] ?: d.enabledSources,
+                customSources = p[Keys.customSources] ?: d.customSources,
+                storeRawText = p[Keys.storeRaw] ?: d.storeRawText,
+                rawTextRetentionDays = p[Keys.retention] ?: d.rawTextRetentionDays,
+                biometricLock = p[Keys.biometric] ?: d.biometricLock,
+                countCashAsSpending = p[Keys.countCash] ?: d.countCashAsSpending,
+                selfNames = p[Keys.selfNames] ?: d.selfNames,
+                selfVpas = p[Keys.selfVpas] ?: d.selfVpas,
+                selfAccounts = p[Keys.selfAccounts] ?: d.selfAccounts,
+                developerMode = p[Keys.developer] ?: d.developerMode,
+            )
+        }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    private suspend fun edit(block: (MutablePreferences) -> Unit) {
+        context.dataStore.edit { block(it) }
+    }
+
+    suspend fun setOnboardingComplete(v: Boolean) = edit { it[Keys.onboarding] = v }
+    suspend fun setAutomationEnabled(v: Boolean) = edit { it[Keys.automation] = v }
+    suspend fun setAutoCategorize(v: Boolean) = edit { it[Keys.autoCategorize] = v }
+    suspend fun setApprovalMode(v: ApprovalMode) = edit { it[Keys.approval] = v.name }
+    suspend fun setDuplicateWindow(minutes: Int) = edit { it[Keys.dupWindow] = minutes.coerceIn(2, 180) }
+    suspend fun setCurrency(code: String) = edit { it[Keys.currency] = code }
+    suspend fun setMonthlyBudget(minor: Long?) = edit { if (minor == null || minor <= 0) it.remove(Keys.budget) else it[Keys.budget] = minor }
+    suspend fun setStartingBalance(minor: Long?) = edit { if (minor == null) it.remove(Keys.startingBalance) else it[Keys.startingBalance] = minor }
+    suspend fun setSourceEnabled(pkg: String, enabled: Boolean) = edit {
+        val current = it[Keys.enabledSources] ?: SourceRegistry.defaultEnabled
+        it[Keys.enabledSources] = if (enabled) current + pkg else current - pkg
+    }
+    suspend fun addCustomSource(pkg: String) = edit {
+        it[Keys.customSources] = (it[Keys.customSources] ?: emptySet()) + pkg
+        it[Keys.enabledSources] = (it[Keys.enabledSources] ?: SourceRegistry.defaultEnabled) + pkg
+    }
+    suspend fun removeCustomSource(pkg: String) = edit {
+        it[Keys.customSources] = (it[Keys.customSources] ?: emptySet()) - pkg
+        it[Keys.enabledSources] = (it[Keys.enabledSources] ?: SourceRegistry.defaultEnabled) - pkg
+    }
+    suspend fun setStoreRawText(v: Boolean) = edit { it[Keys.storeRaw] = v }
+    suspend fun setRetentionDays(days: Int) = edit { it[Keys.retention] = days.coerceIn(1, 365) }
+    suspend fun setBiometricLock(v: Boolean) = edit { it[Keys.biometric] = v }
+    suspend fun setCountCash(v: Boolean) = edit { it[Keys.countCash] = v }
+    suspend fun setSelfIdentity(names: Set<String>, vpas: Set<String>, accounts: Set<String>) = edit {
+        it[Keys.selfNames] = names.map { n -> n.trim() }.filter { n -> n.isNotEmpty() }.toSet()
+        it[Keys.selfVpas] = vpas.map { v -> v.trim().lowercase() }.filter { v -> v.isNotEmpty() }.toSet()
+        it[Keys.selfAccounts] = accounts.map { a -> a.filter(Char::isDigit).takeLast(4) }.filter { a -> a.length >= 3 }.toSet()
+    }
+    suspend fun setDeveloperMode(v: Boolean) = edit { it[Keys.developer] = v }
+
+    suspend fun clear() = context.dataStore.edit { it.clear() }
+}

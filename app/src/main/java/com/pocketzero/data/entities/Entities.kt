@@ -1,0 +1,111 @@
+package com.pocketzero.data.entities
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import com.pocketzero.domain.models.CategoryType
+import com.pocketzero.domain.models.DuplicateReason
+import com.pocketzero.domain.models.DuplicateResolution
+import com.pocketzero.domain.models.PaymentMethod
+import com.pocketzero.domain.models.ProcessingStatus
+import com.pocketzero.domain.models.ReviewStatus
+import com.pocketzero.domain.models.SourceType
+import com.pocketzero.domain.models.TimeSource
+import com.pocketzero.domain.models.TransactionType
+
+@Entity(
+    tableName = "transactions",
+    indices = [
+        Index("transactionTime"),
+        Index(value = ["amountMinor", "currency", "transactionTime"]),
+        Index("transactionReference"),
+        Index("merchantKey"),
+        Index("categoryId"),
+        Index("reviewStatus"),
+        Index("linkedTransactionId"),
+    ],
+)
+data class TransactionEntity(
+    @PrimaryKey val id: String,
+    /** Amount in minor units (paise/cents). */
+    val amountMinor: Long,
+    val currency: String,
+    val merchant: String?,
+    val merchantKey: String?,
+    val categoryId: String,
+    val transactionType: TransactionType,
+    val paymentMethod: PaymentMethod,
+    /** Instant of the transaction, epoch millis. Date and time of day are derived from it. */
+    val transactionTime: Long,
+    /** Whether the time of day is known or only the date. */
+    val timeSource: TimeSource,
+    val transactionReference: String?,
+    val accountHint: String?,
+    val sourcePackage: String?,
+    val sourceSender: String?,
+    val sourceType: SourceType,
+    /** Raw notification text; cleared after the retention period or never stored if the user opts out. */
+    val originalNotificationText: String?,
+    val confidenceScore: Double,
+    val isManuallyAdded: Boolean,
+    val isVerified: Boolean,
+    val reviewStatus: ReviewStatus,
+    val isRecurring: Boolean,
+    val linkedTransactionId: String?,
+    val notes: String?,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "notification_events",
+    indices = [Index("notificationFingerprint"), Index("notificationKey"), Index("receivedAt"), Index("linkedTransactionId")],
+)
+data class NotificationEventEntity(
+    @PrimaryKey val id: String,
+    /** SHA-256 of package + text. The text itself is not stored here. */
+    val notificationFingerprint: String,
+    val notificationKey: String?,
+    val sourcePackage: String,
+    val postedAt: Long,
+    val receivedAt: Long,
+    val linkedTransactionId: String?,
+    val processingStatus: ProcessingStatus,
+)
+
+@Entity(tableName = "categories")
+data class CategoryEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val icon: String,
+    val categoryType: CategoryType,
+    val isDefault: Boolean,
+    val sortOrder: Int,
+)
+
+@Entity(tableName = "merchant_rules", indices = [Index(value = ["merchantPattern"], unique = true)])
+data class MerchantRuleEntity(
+    @PrimaryKey val id: String,
+    val merchantPattern: String,
+    val categoryId: String,
+    val userDefined: Boolean,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "duplicate_events",
+    indices = [Index("existingTransactionId"), Index("incomingTransactionId"), Index("detectedAt"), Index("resolutionStatus")],
+)
+data class DuplicateEventEntity(
+    @PrimaryKey val id: String,
+    val existingTransactionId: String,
+    /** Set when the incoming item was kept as its own (held) transaction. Null when it was merged away. */
+    val incomingTransactionId: String?,
+    val incomingFingerprint: String,
+    @ColumnInfo(defaultValue = "NULL") val incomingSource: String?,
+    val matchReason: DuplicateReason,
+    val confidenceScore: Double,
+    val detectedAt: Long,
+    val resolutionStatus: DuplicateResolution,
+)

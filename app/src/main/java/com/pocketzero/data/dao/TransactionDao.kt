@@ -1,0 +1,108 @@
+package com.pocketzero.data.dao
+
+import androidx.paging.PagingSource
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.room.Update
+import androidx.room.Upsert
+import androidx.sqlite.db.SupportSQLiteQuery
+import com.pocketzero.data.entities.TransactionEntity
+import kotlinx.coroutines.flow.Flow
+
+data class SourceCount(val sourcePackage: String?, val count: Int)
+
+@Dao
+interface TransactionDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(entity: TransactionEntity)
+
+    @Upsert
+    suspend fun upsertAll(entities: List<TransactionEntity>)
+
+    @Update
+    suspend fun update(entity: TransactionEntity)
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("UPDATE transactions SET linkedTransactionId = NULL, updatedAt = :now WHERE linkedTransactionId = :id")
+    suspend fun clearLinksTo(id: String, now: Long)
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun get(id: String): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    fun observe(id: String): Flow<TransactionEntity?>
+
+    @Query("SELECT * FROM transactions WHERE transactionReference = :reference")
+    suspend fun findByReference(reference: String): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE amountMinor = :amount AND currency = :currency AND transactionTime BETWEEN :from AND :to")
+    suspend fun findByAmountBetween(amount: Long, currency: String, from: Long, to: Long): List<TransactionEntity>
+
+    @Query(
+        "SELECT * FROM transactions WHERE transactionType = 'EXPENSE' AND amountMinor >= :minAmount AND currency = :currency " +
+            "AND transactionTime BETWEEN :from AND :to ORDER BY transactionTime DESC LIMIT 200",
+    )
+    suspend fun findRefundCandidates(minAmount: Long, currency: String, from: Long, to: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE transactionTime BETWEEN :from AND :to ORDER BY transactionTime DESC")
+    fun observeBetween(from: Long, to: Long): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE transactionTime >= :from ORDER BY transactionTime DESC")
+    fun observeSince(from: Long): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions ORDER BY transactionTime DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE reviewStatus != 'CONFIRMED' ORDER BY transactionTime DESC")
+    fun observeNeedingReview(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE reviewStatus != 'CONFIRMED'")
+    fun observeReviewCount(): Flow<Int>
+
+    @Query("SELECT * FROM transactions WHERE linkedTransactionId = :id")
+    fun observeLinkedTo(id: String): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE merchantKey = :merchantKey AND id != :excludeId ORDER BY transactionTime DESC LIMIT 20")
+    fun observeSameMerchant(merchantKey: String, excludeId: String): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE transactionType = 'EXPENSE' AND transactionTime BETWEEN :from AND :to ORDER BY transactionTime DESC")
+    suspend fun expensesBetween(from: Long, to: Long): List<TransactionEntity>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE isManuallyAdded = 0 AND createdAt >= :from")
+    fun observeAutoCapturedSince(from: Long): Flow<Int>
+
+    @Query("SELECT MAX(createdAt) FROM transactions WHERE isManuallyAdded = 0")
+    fun observeLastAutoCapture(): Flow<Long?>
+
+    @Query("SELECT sourcePackage, COUNT(*) AS count FROM transactions WHERE isManuallyAdded = 0 GROUP BY sourcePackage")
+    fun observeSourceCounts(): Flow<List<SourceCount>>
+
+    @Query("SELECT DISTINCT merchant FROM transactions WHERE merchant IS NOT NULL AND merchant LIKE :prefix || '%' ORDER BY transactionTime DESC LIMIT 6")
+    suspend fun merchantSuggestions(prefix: String): List<String>
+
+    @Query("SELECT * FROM transactions ORDER BY transactionTime ASC")
+    suspend fun all(): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET categoryId = :categoryId, updatedAt = :now WHERE merchantKey = :merchantKey AND isManuallyAdded = 0 AND id != :exceptId AND categoryId = :fromCategory")
+    suspend fun recategorizeMerchant(merchantKey: String, fromCategory: String, categoryId: String, exceptId: String, now: Long): Int
+
+    @Query("UPDATE transactions SET originalNotificationText = NULL WHERE originalNotificationText IS NOT NULL AND createdAt < :before")
+    suspend fun clearRawTextBefore(before: Long): Int
+
+    @Query("UPDATE transactions SET originalNotificationText = NULL WHERE originalNotificationText IS NOT NULL")
+    suspend fun clearAllRawText(): Int
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll()
+
+    @RawQuery(observedEntities = [TransactionEntity::class])
+    fun pagingSource(query: SupportSQLiteQuery): PagingSource<Int, TransactionEntity>
+
+    @RawQuery(observedEntities = [TransactionEntity::class])
+    fun observeAggregate(query: SupportSQLiteQuery): Flow<Long?>
+}

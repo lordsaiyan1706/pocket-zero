@@ -1,0 +1,125 @@
+package com.pocketzero.data.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import com.pocketzero.data.entities.CategoryEntity
+import com.pocketzero.data.entities.DuplicateEventEntity
+import com.pocketzero.data.entities.MerchantRuleEntity
+import com.pocketzero.data.entities.NotificationEventEntity
+import kotlinx.coroutines.flow.Flow
+
+data class SourceReport(val existingTransactionId: String, val incomingSource: String?)
+
+@Dao
+interface NotificationEventDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(event: NotificationEventEntity)
+
+    @Query("SELECT * FROM notification_events WHERE notificationFingerprint = :fp AND receivedAt >= :since ORDER BY receivedAt DESC LIMIT 1")
+    suspend fun findByFingerprint(fp: String, since: Long): NotificationEventEntity?
+
+    @Query("SELECT * FROM notification_events WHERE notificationKey = :key AND receivedAt >= :since ORDER BY receivedAt DESC")
+    suspend fun findByKey(key: String, since: Long): List<NotificationEventEntity>
+
+    @Query("SELECT * FROM notification_events ORDER BY receivedAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<NotificationEventEntity>>
+
+    @Query("SELECT MAX(receivedAt) FROM notification_events")
+    fun observeLastReceived(): Flow<Long?>
+
+    @Query("SELECT DISTINCT sourcePackage FROM notification_events")
+    fun observeSeenPackages(): Flow<List<String>>
+
+    @Query("UPDATE notification_events SET linkedTransactionId = NULL WHERE linkedTransactionId = :txId")
+    suspend fun unlink(txId: String)
+
+    @Query("DELETE FROM notification_events WHERE receivedAt < :before")
+    suspend fun deleteBefore(before: Long): Int
+
+    @Query("DELETE FROM notification_events")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface CategoryDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(categories: List<CategoryEntity>)
+
+    @Upsert
+    suspend fun upsert(categories: List<CategoryEntity>)
+
+    @Query("SELECT * FROM categories ORDER BY sortOrder")
+    fun observeAll(): Flow<List<CategoryEntity>>
+
+    @Query("SELECT * FROM categories ORDER BY sortOrder")
+    suspend fun all(): List<CategoryEntity>
+}
+
+@Dao
+interface MerchantRuleDao {
+    @Upsert
+    suspend fun upsert(rule: MerchantRuleEntity)
+
+    @Upsert
+    suspend fun upsertAll(rules: List<MerchantRuleEntity>)
+
+    @Query("SELECT * FROM merchant_rules")
+    suspend fun all(): List<MerchantRuleEntity>
+
+    @Query("SELECT * FROM merchant_rules WHERE merchantPattern = :pattern")
+    suspend fun find(pattern: String): MerchantRuleEntity?
+
+    @Query("SELECT * FROM merchant_rules WHERE userDefined = 1 ORDER BY updatedAt DESC")
+    fun observeUserRules(): Flow<List<MerchantRuleEntity>>
+
+    @Query("DELETE FROM merchant_rules WHERE id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM merchant_rules")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface DuplicateEventDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(event: DuplicateEventEntity)
+
+    @Query("SELECT * FROM duplicate_events WHERE id = :id")
+    suspend fun get(id: String): DuplicateEventEntity?
+
+    @Query(
+        "SELECT existingTransactionId, incomingSource FROM duplicate_events WHERE existingTransactionId IN (:ids) " +
+            "AND resolutionStatus IN ('AUTO_MERGED', 'CONFIRMED_DUPLICATE') AND matchReason != 'SELF_TRANSFER_SUSPECTED'",
+    )
+    suspend fun reportsFor(ids: List<String>): List<SourceReport>
+
+    @Query("SELECT * FROM duplicate_events ORDER BY detectedAt DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<DuplicateEventEntity>>
+
+    @Query("SELECT * FROM duplicate_events WHERE resolutionStatus = 'PENDING' ORDER BY detectedAt DESC")
+    fun observePending(): Flow<List<DuplicateEventEntity>>
+
+    @Query("SELECT * FROM duplicate_events WHERE (existingTransactionId = :txId OR incomingTransactionId = :txId) ORDER BY detectedAt DESC")
+    fun observeForTransaction(txId: String): Flow<List<DuplicateEventEntity>>
+
+    @Query("SELECT * FROM duplicate_events WHERE incomingTransactionId = :txId AND resolutionStatus = 'PENDING'")
+    suspend fun pendingForIncoming(txId: String): List<DuplicateEventEntity>
+
+    @Query("SELECT COUNT(*) FROM duplicate_events WHERE resolutionStatus IN ('AUTO_MERGED', 'CONFIRMED_DUPLICATE') AND detectedAt >= :since")
+    fun observePreventedSince(since: Long): Flow<Int>
+
+    @Query("UPDATE duplicate_events SET resolutionStatus = :resolution WHERE id = :id")
+    suspend fun setResolution(id: String, resolution: String)
+
+    @Query("DELETE FROM duplicate_events WHERE existingTransactionId = :txId OR incomingTransactionId = :txId")
+    suspend fun deleteForTransaction(txId: String)
+
+    @Query("DELETE FROM duplicate_events WHERE detectedAt < :before AND resolutionStatus != 'PENDING'")
+    suspend fun deleteResolvedBefore(before: Long): Int
+
+    @Query("DELETE FROM duplicate_events")
+    suspend fun deleteAll()
+}
