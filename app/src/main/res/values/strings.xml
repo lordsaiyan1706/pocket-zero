@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Pocket Zero</string>
+    <string name="listener_label">Pocket Zero transaction detection</string>
+    <string name="channel_test_name">Detection test</string>
+    <string name="channel_test_desc">Used only when you test automatic detection.</string>
+</resources>

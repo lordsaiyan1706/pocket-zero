@@ -1,0 +1,182 @@
+package com.pocketzero.domain.insights
+
+import com.pocketzero.domain.categorization.CategoryIds
+import com.pocketzero.domain.models.Transaction
+import com.pocketzero.domain.models.TransactionType
+import com.pocketzero.domain.recurring.RecurringPattern
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+data class SpendingRules(
+    val primaryCurrency: String = "INR",
+    val countCashAsSpending: Boolean = true,
+)
+
+data class CategoryAmount(val categoryId: String, val amountMinor: Long, val share: Float)
+data class MerchantAmount(val name: String, val key: String, val amountMinor: Long, val count: Int)
+data class DayAmount(val date: LocalDate, val amountMinor: Long)
+
+data class PeriodSummary(
+    val from: LocalDate,
+    val toInclusive: LocalDate,
+    /** Net spending: expenses (+ cash if enabled) minus refunds and reversals. Never negative. */
+    val spentMinor: Long,
+    val grossExpenseMinor: Long,
+    val refundsMinor: Long,
+    val incomeMinor: Long,
+    val transfersMinor: Long,
+    val byCategory: List<CategoryAmount>,
+    val topMerchants: List<MerchantAmount>,
+    val daily: List<DayAmount>,
+    val dailyAverageMinor: Long,
+    val highestDay: DayAmount?,
+    val countedTransactions: Int,
+    val foreignCurrencyExcluded: Int,
+)
+
+/**
+ * All figures come from stored transactions only. Suggested (unconfirmed) entries, transfers, credit-card bill
+ * payments and foreign-currency entries are excluded from spending.
+ */
+class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
+
+    private fun dateOf(t: Transaction): LocalDate = Instant.ofEpochMilli(t.occurredAt).atZone(zone).toLocalDate()
+
+    fun summarize(
+        transactions: List<Transaction>,
+        from: LocalDate,
+        toInclusive: LocalDate,
+        rules: SpendingRules,
+        daysForAverage: Int = (toInclusive.toEpochDay() - from.toEpochDay() + 1).toInt(),
+    ): PeriodSummary {
+        val inRange = transactions.filter { it.reviewStatus.countsInTotals && dateOf(it) in from..toInclusive }
+        val counted = inRange.filter { it.currency == rules.primaryCurrency }
+        val foreign = inRange.size - counted.size
+
+        var gross = 0L
+        var refunds = 0L
+        var income = 0L
+        var transfers = 0L
+        val byCategory = HashMap<String, Long>()
+        val byMerchant = HashMap<String, Triple<String, Long, Int>>()
+        val byDay = HashMap<LocalDate, Long>()
+
+        for (t in counted) {
+            val isSpend = t.type == TransactionType.EXPENSE || (t.type == TransactionType.CASH_WITHDRAWAL && rules.countCashAsSpending)
+            when {
+                isSpend -> {
+                    gross += t.amountMinor
+                    byCategory.merge(t.categoryId, t.amountMinor, Long::plus)
+                    byDay.merge(dateOf(t), t.amountMinor, Long::plus)
+                    val key = t.merchantKey ?: t.merchant?.lowercase()
+                    if (key != null) {
+                        val prev = byMerchant[key]
+                        byMerchant[key] = Triple(t.merchant ?: key, (prev?.second ?: 0L) + t.amountMinor, (prev?.third ?: 0) + 1)
+                    }
+                }
+                t.type == TransactionType.REFUND || t.type == TransactionType.REVERSAL -> {
+                    refunds += t.amountMinor
+                    if (t.categoryId != CategoryIds.INCOME && t.categoryId != CategoryIds.TRANSFERS) {
+                        byCategory.merge(t.categoryId, -t.amountMinor, Long::plus)
+                    }
+                }
+                t.type == TransactionType.INCOME -> income += t.amountMinor
+                t.type == TransactionType.TRANSFER || t.type == TransactionType.CREDIT_CARD_PAYMENT ||
+                    t.type == TransactionType.CASH_WITHDRAWAL -> transfers += t.amountMinor
+                else -> Unit
+            }
+        }
+        val spent = (gross - refunds).coerceAtLeast(0)
+        val categoryTotal = byCategory.values.filter { it > 0 }.sum().coerceAtLeast(1)
+        val categories = byCategory.filter { it.value > 0 }
+            .map { CategoryAmount(it.key, it.value, it.value.toFloat() / categoryTotal) }
+            .sortedByDescending { it.amountMinor }
+        val merchants = byMerchant.map { MerchantAmount(it.value.first, it.key, it.value.second, it.value.third) }
+            .sortedByDescending { it.amountMinor }
+            .take(10)
+        val days = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(toInclusive) }
+            .map { DayAmount(it, byDay[it] ?: 0L) }.toList()
+        val highest = days.filter { it.amountMinor > 0 }.maxByOrNull { it.amountMinor }
+        return PeriodSummary(
+            from = from,
+            toInclusive = toInclusive,
+            spentMinor = spent,
+            grossExpenseMinor = gross,
+            refundsMinor = refunds,
+            incomeMinor = income,
+            transfersMinor = transfers,
+            byCategory = categories,
+            topMerchants = merchants,
+            daily = days,
+            dailyAverageMinor = if (daysForAverage > 0) spent / daysForAverage else 0,
+            highestDay = highest,
+            countedTransactions = counted.size,
+            foreignCurrencyExcluded = foreign,
+        )
+    }
+
+    /** Month summary; for the current month only the elapsed days count towards the daily average. */
+    fun month(transactions: List<Transaction>, month: YearMonth, today: LocalDate, rules: SpendingRules): PeriodSummary {
+        val end = month.atEndOfMonth()
+        val elapsed = when {
+            YearMonth.from(today) == month -> today.dayOfMonth
+            today.isBefore(month.atDay(1)) -> 0
+            else -> month.lengthOfMonth()
+        }
+        return summarize(transactions, month.atDay(1), end, rules, elapsed)
+    }
+
+    /** Previous month cut at the same day-of-month, for a fair "so far" comparison. */
+    fun previousMonthToDate(transactions: List<Transaction>, today: LocalDate, rules: SpendingRules): PeriodSummary {
+        val prev = YearMonth.from(today).minusMonths(1)
+        val endDay = minOf(today.dayOfMonth, prev.lengthOfMonth())
+        return summarize(transactions, prev.atDay(1), prev.atDay(endDay), rules)
+    }
+
+    fun trend(transactions: List<Transaction>, endMonth: YearMonth, months: Int, rules: SpendingRules): List<Pair<YearMonth, PeriodSummary>> =
+        (months - 1 downTo 0).map { offset ->
+            val m = endMonth.minusMonths(offset.toLong())
+            m to summarize(transactions, m.atDay(1), m.atEndOfMonth(), rules)
+        }
+
+    /** Plain factual observations. No financial advice. */
+    fun observations(
+        current: PeriodSummary,
+        previousComparable: PeriodSummary,
+        recurring: List<RecurringPattern>,
+        categoryNames: Map<String, String>,
+        monthStart: Long,
+    ): List<String> {
+        val out = mutableListOf<String>()
+        if (previousComparable.spentMinor > 0 && current.spentMinor > 0) {
+            val pct = percentChange(previousComparable.spentMinor, current.spentMinor)
+            if (abs(pct) >= 5) out += "You've spent ${abs(pct)}% ${if (pct > 0) "more" else "less"} than this point last month."
+        }
+        val prevByCat = previousComparable.byCategory.associateBy { it.categoryId }
+        current.byCategory.take(5).forEach { c ->
+            val prev = prevByCat[c.categoryId] ?: return@forEach
+            if (prev.amountMinor < 50_000 && c.amountMinor < 50_000) return@forEach // ignore tiny categories (< 500)
+            val pct = percentChange(prev.amountMinor, c.amountMinor)
+            if (abs(pct) >= 15) {
+                val name = categoryNames[c.categoryId] ?: c.categoryId
+                out += "You spent ${abs(pct)}% ${if (pct > 0) "more" else "less"} on ${name.lowercase()} this month."
+            }
+        }
+        current.byCategory.firstOrNull()?.let { top ->
+            out += "Your highest spending category is ${categoryNames[top.categoryId] ?: top.categoryId}."
+        }
+        recurring.filter { it.cadence != null && it.lastChargedAt >= monthStart && it.occurrences >= 2 }
+            .take(3)
+            .forEach { out += "${it.merchant} was charged again this month." }
+        return out
+    }
+
+    companion object {
+        fun percentChange(previous: Long, current: Long): Int =
+            if (previous == 0L) 0 else (((current - previous).toDouble() / previous) * 100).roundToInt()
+    }
+}
