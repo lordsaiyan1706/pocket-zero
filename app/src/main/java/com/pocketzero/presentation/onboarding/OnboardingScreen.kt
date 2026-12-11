@@ -97,7 +97,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, automation: AutomationViewModel) {
 }
 
 @Composable
-private fun IntroPager(onDone: () -> Unit) {
+internal fun IntroPager(onDone: () -> Unit) {
     val pager = rememberPagerState { INTROS.size }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {

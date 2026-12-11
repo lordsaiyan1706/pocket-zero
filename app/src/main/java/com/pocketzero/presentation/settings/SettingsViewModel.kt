@@ -98,7 +98,19 @@ class SettingsViewModel @Inject constructor(
 
     /** Returns true when the file is encrypted and a password is needed. */
     suspend fun inspectImport(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        runCatching { app.contentResolver.openInputStream(uri)?.use { BackupCrypto.isEncrypted(it.readNBytes(16)) } ?: false }.getOrDefault(false)
+        runCatching {
+            app.contentResolver.openInputStream(uri)?.use { input ->
+                // InputStream.readNBytes needs API 33; read the header manually.
+                val header = ByteArray(16)
+                var read = 0
+                while (read < header.size) {
+                    val n = input.read(header, read, header.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+                BackupCrypto.isEncrypted(header.copyOf(read))
+            } ?: false
+        }.getOrDefault(false)
     }
 
     fun import(uri: Uri, password: String?) = launch {

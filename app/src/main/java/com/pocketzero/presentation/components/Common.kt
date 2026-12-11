@@ -317,10 +317,9 @@ fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: 
             val meta = buildList {
                 add(CategoryVisuals.name(tx.categoryId, categories))
                 add(if (showDate) Formatters.relativeDay(tx.occurredAt) + " " + Formatters.time(tx.occurredAt) else Formatters.time(tx.occurredAt))
-                add(tx.sourceLabel())
-                tx.accountHint?.let { add("••$it") }
+                add(if (tx.isManual) "Manual" else SourceRegistry.displayName(tx.sourcePackage))
             }
-            Text(meta.joinToString("  ·  "), style = Pz.type.label.copy(letterSpacing = Pz.type.label.letterSpacing * 0.5f), color = c.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta.joinToString(" · "), style = Pz.type.bodySmall, color = c.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(Spacing.sm))
         AmountText(tx)

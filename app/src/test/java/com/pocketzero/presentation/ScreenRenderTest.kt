@@ -1,0 +1,144 @@
+package com.pocketzero.presentation
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.pocketzero.domain.categorization.DefaultCategories
+import com.pocketzero.domain.insights.InsightsCalculator
+import com.pocketzero.domain.insights.SpendingRules
+import com.pocketzero.domain.models.PaymentMethod
+import com.pocketzero.domain.models.ReviewStatus
+import com.pocketzero.domain.models.SourceType
+import com.pocketzero.domain.models.TimeSource
+import com.pocketzero.domain.models.Transaction
+import com.pocketzero.domain.models.TransactionType
+import com.pocketzero.domain.recurring.RecurringDetector
+import com.pocketzero.presentation.components.TransactionRow
+import com.pocketzero.presentation.components.ScreenHeader
+import com.pocketzero.presentation.home.AutomationUi
+import com.pocketzero.presentation.home.HomeContent
+import com.pocketzero.presentation.home.HomeUiState
+import com.pocketzero.presentation.insights.InsightsContent
+import com.pocketzero.presentation.insights.InsightsState
+import com.pocketzero.presentation.onboarding.IntroPager
+import com.pocketzero.presentation.theme.PocketZeroTheme
+import com.pocketzero.presentation.theme.Pz
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.YearMonth
+import java.time.ZoneId
+
+/**
+ * Renders real screens with sample data to PNG files (build/screens) for visual review.
+ * Also acts as a smoke test that every screen composes without crashing.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreenRenderTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val zone = ZoneId.systemDefault()
+    private val today = LocalDate.of(2026, 12, 11)
+    private val categories = DefaultCategories.all.associateBy { it.id }
+
+    private fun tx(id: String, minor: Long, merchant: String?, cat: String, type: TransactionType, day: Int, h: Int, m: Int, src: String? = "com.google.android.apps.nbu.paisa.user", status: ReviewStatus = ReviewStatus.CONFIRMED, month: Int = 12, recurring: Boolean = false) = Transaction(
+        id, minor, "INR", merchant, merchant?.lowercase(), cat, type, PaymentMethod.UPI,
+        LocalDateTime.of(2026, month, day, h, m).atZone(zone).toInstant().toEpochMilli(), TimeSource.NOTIFICATION_TIME,
+        null, "1234", src, null, if (src == null) SourceType.MANUAL else SourceType.UPI_APP, null, 0.9, src == null, true, status, recurring, null, null, 0, 0,
+    )
+
+    private val sample = listOf(
+        tx("1", 45_000, "Starbucks", "food", TransactionType.EXPENSE, 11, 9, 12),
+        tx("2", 1_29_900, "Amazon", "shopping", TransactionType.EXPENSE, 10, 20, 41, src = "com.google.android.apps.messaging"),
+        tx("3", 8_500_000, "Acme Technologies", "income", TransactionType.INCOME, 1, 10, 0),
+        tx("4", 64_000, "Ramesh Stores", "groceries", TransactionType.EXPENSE, 10, 18, 5, status = ReviewStatus.NEEDS_REVIEW),
+        tx("5", 2_40_000, "Uber", "transport", TransactionType.EXPENSE, 9, 8, 30),
+        tx("6", 64_900, "Netflix", "subscriptions", TransactionType.EXPENSE, 5, 0, 1, recurring = true),
+        tx("6b", 64_900, "Netflix", "subscriptions", TransactionType.EXPENSE, 5, 0, 1, month = 11),
+        tx("6c", 64_900, "Netflix", "subscriptions", TransactionType.EXPENSE, 5, 0, 1, month = 10),
+        tx("7", 10_00_000, "Priya Nair", "transfers", TransactionType.TRANSFER, 8, 16, 0),
+        tx("8", 4_78_000, "Tata Power", "bills", TransactionType.EXPENSE, 3, 11, 0, src = null),
+        tx("9", 3_20_000, "Indian Oil", "fuel", TransactionType.EXPENSE, 7, 19, 20),
+        tx("10", 6_20_000, "Swiggy", "food", TransactionType.EXPENSE, 6, 21, 0),
+        tx("11", 18_00_000, "Landlord", "rent", TransactionType.EXPENSE, 1, 9, 0, month = 11),
+        tx("12", 9_40_000, "Zomato", "food", TransactionType.EXPENSE, 12, 21, 0, month = 11),
+    )
+
+    private fun capture(name: String, dark: Boolean = true, content: @Composable () -> Unit) {
+        // Infinite animations (pulse, scanner) never idle, so drive the clock manually.
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            PocketZeroTheme(darkTheme = dark) { Box(Modifier.fillMaxSize().background(Pz.colors.background)) { content() } }
+        }
+        repeat(20) { compose.mainClock.advanceTimeBy(100) }
+        val view = compose.activity.window.decorView
+        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bmp))
+        val dir = File("build/screens").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun homeState(): HomeUiState {
+        val calc = InsightsCalculator(zone)
+        val rules = SpendingRules()
+        return HomeUiState(
+            loading = false, today = today, currency = "INR",
+            month = calc.month(sample, YearMonth.from(today), today, rules),
+            previousToDate = calc.previousMonthToDate(sample, today, rules),
+            budgetMinor = 40_000_00,
+            recent = sample.filter { it.occurredAt >= YearMonth.from(today).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli() }.sortedByDescending { it.occurredAt },
+            categories = categories, pendingReview = 1,
+            automation = AutomationUi(accessGranted = true, enabled = true, connected = true, processing = false, capturedThisMonth = 23, duplicatesPrevented = 12, lastDetectionAt = System.currentTimeMillis() - 3 * 60_000),
+        )
+    }
+
+    @Test fun home() = capture("home") { HomeContent(homeState(), {}, {}, {}, {}, {}) }
+
+    @Test fun homeLight() = capture("home_light", dark = false) { HomeContent(homeState(), {}, {}, {}, {}, {}) }
+
+    @Test fun homeEmpty() = capture("home_empty") {
+        HomeContent(HomeUiState(loading = false, today = today, automation = AutomationUi(accessGranted = false)), {}, {}, {}, {}, {})
+    }
+
+    @Test fun insights() = capture("insights") {
+        val calc = InsightsCalculator(zone)
+        val rules = SpendingRules()
+        val month = YearMonth.from(today)
+        val summary = calc.month(sample, month, today, rules)
+        val prev = calc.previousMonthToDate(sample, today, rules)
+        val recurring = RecurringDetector(zone).detect(sample)
+        InsightsContent(
+            InsightsState(
+                loading = false, month = month, isCurrentMonth = true, summary = summary, previous = prev,
+                trend = calc.trend(sample, month, 6, rules).map { it.first to it.second.spentMinor },
+                recurring = recurring,
+                observations = calc.observations(summary, prev, recurring, categories.mapValues { it.value.name }, month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()),
+                categories = categories,
+            ),
+            {}, {},
+        )
+    }
+
+    @Test fun activityRows() = capture("activity_rows") {
+        Column {
+            ScreenHeader("Activity")
+            sample.take(8).forEach { TransactionRow(it, categories, {}, showDate = true) }
+        }
+    }
+
+    @Test fun onboarding() = capture("onboarding") { IntroPager {} }
+}

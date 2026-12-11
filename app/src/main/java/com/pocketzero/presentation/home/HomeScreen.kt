@@ -64,6 +64,18 @@ fun HomeScreen(
         viewModel.onResume()
         onPauseOrDispose { }
     }
+    HomeContent(ui, onOpenTransaction, onSeeAll, onOpenReview, onOpenSettings, onOpenAutomation)
+}
+
+@Composable
+fun HomeContent(
+    ui: HomeUiState,
+    onOpenTransaction: (String) -> Unit,
+    onSeeAll: () -> Unit,
+    onOpenReview: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenAutomation: () -> Unit,
+) {
     LazyColumn(Modifier.fillMaxSize()) {
         item { Header(ui, onOpenSettings) }
         item { SpendHero(ui) }

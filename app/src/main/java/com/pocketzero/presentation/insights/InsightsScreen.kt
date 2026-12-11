@@ -43,12 +43,17 @@ import kotlin.math.ceil
 @Composable
 fun InsightsScreen(viewModel: InsightsViewModel) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    InsightsContent(s, viewModel::previousMonth, viewModel::nextMonth)
+}
+
+@Composable
+fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Insights")
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            IconAction("back", "Previous month", viewModel::previousMonth)
+            IconAction("back", "Previous month", onPrevious)
             Text(Formatters.monthTitle(s.month.atDay(1)), style = Pz.type.label, color = Pz.colors.primary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-            IconAction("chevron", "Next month", viewModel::nextMonth, color = if (s.isCurrentMonth) Pz.colors.tertiary else Pz.colors.primary)
+            IconAction("chevron", "Next month", onNext, color = if (s.isCurrentMonth) Pz.colors.tertiary else Pz.colors.primary)
         }
         val summary = s.summary
         if (s.loading || summary == null) {
