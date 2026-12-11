@@ -1,0 +1,218 @@
+package com.pocketzero.data.repositories
+
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
+import androidx.room.withTransaction
+import com.pocketzero.data.database.PocketZeroDatabase
+import com.pocketzero.data.database.toDomain
+import com.pocketzero.data.database.toEntity
+import com.pocketzero.data.entities.MerchantRuleEntity
+import com.pocketzero.domain.categorization.Categorizer
+import com.pocketzero.domain.categorization.CategoryIds
+import com.pocketzero.domain.categorization.MerchantNormalizer
+import com.pocketzero.domain.models.DuplicateResolution
+import com.pocketzero.domain.models.PaymentMethod
+import com.pocketzero.domain.models.ReviewStatus
+import com.pocketzero.domain.models.SourceType
+import com.pocketzero.domain.models.TimeSource
+import com.pocketzero.domain.models.Transaction
+import com.pocketzero.domain.models.TransactionType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class ManualEntry(
+    val amountMinor: Long,
+    val currency: String,
+    val type: TransactionType,
+    val merchant: String?,
+    val categoryId: String,
+    val occurredAt: Long,
+    val paymentMethod: PaymentMethod,
+    val notes: String?,
+)
+
+data class TransactionEdit(
+    val amountMinor: Long,
+    val merchant: String?,
+    val categoryId: String,
+    val type: TransactionType,
+    val occurredAt: Long,
+    val paymentMethod: PaymentMethod,
+    val notes: String?,
+)
+
+@Singleton
+class TransactionRepository @Inject constructor(
+    private val db: PocketZeroDatabase,
+    private val categorizer: Categorizer,
+) {
+    private val dao = db.transactionDao()
+    private val rules = db.merchantRuleDao()
+    private val dups = db.duplicateEventDao()
+    private val events = db.notificationEventDao()
+
+    fun observeBetween(from: Long, to: Long): Flow<List<Transaction>> = dao.observeBetween(from, to).map { l -> l.map { it.toDomain() } }
+    fun observeSince(from: Long): Flow<List<Transaction>> = dao.observeSince(from).map { l -> l.map { it.toDomain() } }
+    fun observeRecent(limit: Int): Flow<List<Transaction>> = dao.observeRecent(limit).map { l -> l.map { it.toDomain() } }
+    fun observe(id: String): Flow<Transaction?> = dao.observe(id).map { it?.toDomain() }
+    fun observeLinkedTo(id: String): Flow<List<Transaction>> = dao.observeLinkedTo(id).map { l -> l.map { it.toDomain() } }
+    fun observeSameMerchant(key: String, excludeId: String) = dao.observeSameMerchant(key, excludeId).map { l -> l.map { it.toDomain() } }
+    fun observeReviewCount(): Flow<Int> = dao.observeReviewCount()
+    fun observeAutoCapturedSince(from: Long) = dao.observeAutoCapturedSince(from)
+    fun observeLastAutoCapture() = dao.observeLastAutoCapture()
+    fun observeSourceCounts() = dao.observeSourceCounts()
+
+    suspend fun get(id: String): Transaction? = dao.get(id)?.toDomain()
+
+    fun paged(filter: ActivityFilter): Flow<PagingData<Transaction>> =
+        Pager(PagingConfig(pageSize = 40, prefetchDistance = 20, enablePlaceholders = false)) { dao.pagingSource(filter.toQuery()) }
+            .flow.map { page -> page.map { it.toDomain() } }
+
+    suspend fun merchantSuggestions(prefix: String): List<String> =
+        if (prefix.isBlank()) emptyList() else dao.merchantSuggestions(prefix.trim())
+
+    suspend fun suggestCategory(merchant: String): String? =
+        categorizer.suggest(merchant, rules.all().map { it.toDomain() })
+
+    suspend fun refundCandidates(refund: Transaction): List<Transaction> =
+        dao.expensesBetween(refund.occurredAt - 180L * DAY, refund.occurredAt).map { it.toDomain() }
+            .filter { it.currency == refund.currency && it.amountMinor >= refund.amountMinor }
+            .sortedWith(compareByDescending<Transaction> { it.merchantKey != null && it.merchantKey == refund.merchantKey }.thenByDescending { it.occurredAt })
+            .take(50)
+
+    suspend fun addManual(entry: ManualEntry, now: Long = System.currentTimeMillis()): Transaction {
+        val merchant = entry.merchant?.trim()?.takeIf { it.isNotEmpty() }
+        val tx = Transaction(
+            id = UUID.randomUUID().toString(),
+            amountMinor = entry.amountMinor,
+            currency = entry.currency,
+            merchant = merchant,
+            merchantKey = MerchantNormalizer.key(merchant),
+            categoryId = entry.categoryId,
+            type = entry.type,
+            paymentMethod = entry.paymentMethod,
+            occurredAt = entry.occurredAt,
+            timeSource = TimeSource.MANUAL,
+            reference = null,
+            accountHint = null,
+            sourcePackage = null,
+            sourceSender = null,
+            sourceType = SourceType.MANUAL,
+            originalText = null,
+            confidence = 1.0,
+            isManual = true,
+            isVerified = true,
+            reviewStatus = ReviewStatus.CONFIRMED,
+            isRecurring = false,
+            linkedTransactionId = null,
+            notes = entry.notes?.trim()?.takeIf { it.isNotEmpty() },
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.withTransaction {
+            dao.insert(tx.toEntity())
+            if (merchant != null) learnCategory(tx.merchantKey, entry.categoryId, now)
+        }
+        return tx
+    }
+
+    /** Applies an edit. A category change teaches the categoriser about this merchant. */
+    suspend fun edit(id: String, edit: TransactionEdit, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        val current = dao.get(id)?.toDomain() ?: return@withTransaction
+        val merchant = edit.merchant?.trim()?.takeIf { it.isNotEmpty() }
+        val key = if (merchant == current.merchant) current.merchantKey else MerchantNormalizer.key(merchant)
+        val updated = current.copy(
+            amountMinor = edit.amountMinor,
+            merchant = merchant,
+            merchantKey = key,
+            categoryId = edit.categoryId,
+            type = edit.type,
+            occurredAt = edit.occurredAt,
+            timeSource = if (edit.occurredAt != current.occurredAt) TimeSource.MANUAL else current.timeSource,
+            paymentMethod = edit.paymentMethod,
+            notes = edit.notes?.trim()?.takeIf { it.isNotEmpty() },
+            reviewStatus = ReviewStatus.CONFIRMED,
+            isVerified = true,
+            updatedAt = now,
+        )
+        dao.update(updated.toEntity())
+        if (edit.categoryId != current.categoryId) {
+            learnCategory(key, edit.categoryId, now)
+            if (key != null) dao.recategorizeMerchant(key, current.categoryId, edit.categoryId, id, now)
+        }
+        resolvePendingFor(id)
+    }
+
+    suspend fun changeCategory(id: String, categoryId: String, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        val current = dao.get(id)?.toDomain() ?: return@withTransaction
+        if (current.categoryId == categoryId) return@withTransaction
+        dao.update(current.copy(categoryId = categoryId, updatedAt = now).toEntity())
+        learnCategory(current.merchantKey, categoryId, now)
+        // Earlier automatic entries from the same merchant still in the old category follow the correction.
+        if (current.merchantKey != null) dao.recategorizeMerchant(current.merchantKey, current.categoryId, categoryId, id, now)
+    }
+
+    private suspend fun learnCategory(merchantKey: String?, categoryId: String, now: Long) {
+        if (merchantKey == null) return
+        if (categoryId == CategoryIds.INCOME || categoryId == CategoryIds.TRANSFERS) return
+        val existing = rules.find(merchantKey)
+        rules.upsert(MerchantRuleEntity(existing?.id ?: UUID.randomUUID().toString(), merchantKey, categoryId, true, now))
+    }
+
+    suspend fun setRecurring(id: String, recurring: Boolean) = update(id) { it.copy(isRecurring = recurring) }
+
+    suspend fun markAsTransfer(id: String) = update(id) {
+        it.copy(type = TransactionType.TRANSFER, categoryId = CategoryIds.TRANSFERS, reviewStatus = ReviewStatus.CONFIRMED, isVerified = true)
+    }
+
+    suspend fun setType(id: String, type: TransactionType) = update(id) { tx ->
+        val category = when (type) {
+            TransactionType.INCOME -> CategoryIds.INCOME
+            TransactionType.TRANSFER, TransactionType.CREDIT_CARD_PAYMENT -> CategoryIds.TRANSFERS
+            TransactionType.CASH_WITHDRAWAL -> CategoryIds.CASH
+            else -> if (tx.categoryId == CategoryIds.INCOME || tx.categoryId == CategoryIds.TRANSFERS) CategoryIds.OTHERS else tx.categoryId
+        }
+        tx.copy(type = type, categoryId = category)
+    }
+
+    suspend fun linkRefund(refundId: String, originalId: String?) = update(refundId) { refund ->
+        if (originalId == null) refund.copy(linkedTransactionId = null)
+        else {
+            val type = if (refund.type == TransactionType.REVERSAL) TransactionType.REVERSAL else TransactionType.REFUND
+            val original = dao.get(originalId)?.toDomain()
+            refund.copy(linkedTransactionId = originalId, type = type, categoryId = original?.categoryId ?: refund.categoryId)
+        }
+    }
+
+    /** User confirms an entry that was flagged or suggested. */
+    suspend fun approve(id: String) = db.withTransaction {
+        update(id) { it.copy(reviewStatus = ReviewStatus.CONFIRMED, isVerified = true) }
+        resolvePendingFor(id)
+    }
+
+    private suspend fun resolvePendingFor(id: String) {
+        dups.pendingForIncoming(id).forEach { dups.setResolution(it.id, DuplicateResolution.KEPT_SEPARATE.name) }
+    }
+
+    suspend fun delete(id: String, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        dao.clearLinksTo(id, now)
+        dups.deleteForTransaction(id)
+        events.unlink(id)
+        dao.delete(id)
+    }
+
+    private suspend fun update(id: String, now: Long = System.currentTimeMillis(), block: suspend (Transaction) -> Transaction) {
+        val current = dao.get(id)?.toDomain() ?: return
+        val updated = block(current)
+        if (updated != current) dao.update(updated.copy(updatedAt = now).toEntity())
+    }
+
+    companion object {
+        private const val DAY = 24 * 60 * 60 * 1000L
+    }
+}
