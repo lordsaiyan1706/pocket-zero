@@ -1,0 +1,186 @@
+package com.pocketzero.presentation.settings
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketzero.BuildConfig
+import com.pocketzero.domain.models.ApprovalMode
+import com.pocketzero.domain.models.Money
+import com.pocketzero.notification.NotificationAccess
+import com.pocketzero.presentation.components.ScreenHeader
+import com.pocketzero.presentation.components.SectionLabel
+import com.pocketzero.presentation.components.SettingRow
+import com.pocketzero.presentation.components.ThinDivider
+import com.pocketzero.presentation.components.ToggleRow
+import com.pocketzero.presentation.theme.Pz
+import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.utils.Formatters
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR }
+
+fun approvalLabel(m: ApprovalMode) = when (m) {
+    ApprovalMode.STRICT -> "Careful"
+    ApprovalMode.BALANCED -> "Balanced"
+    ApprovalMode.RELAXED -> "Hands-off"
+}
+
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestination) -> Unit, onDataDeleted: () -> Unit, onMessage: (String) -> Unit) {
+    val s by viewModel.settings.collectAsStateWithLifecycle()
+    val access by viewModel.access.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    LifecycleResumeEffect(Unit) { viewModel.refresh(); onPauseOrDispose { } }
+    LaunchedEffect(message) { message?.let { onMessage(it); viewModel.consumeMessage() } }
+
+    var dialog by remember { mutableStateOf<String?>(null) }
+    var exportPassword by remember { mutableStateOf("") }
+    var importUri by remember { mutableStateOf<Uri?>(null) }
+    var importPassword by remember { mutableStateOf("") }
+
+    val stamp = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+    val exportJson = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) viewModel.export(uri, exportPassword, csv = false)
+        exportPassword = ""
+    }
+    val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) viewModel.export(uri, null, csv = true)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            if (viewModel.inspectImport(uri)) { importUri = uri; dialog = "import_password" } else viewModel.import(uri, null)
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Settings")
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            Group("Automation")
+            SettingRow(
+                "Notification access", icon = "bell",
+                subtitle = if (access) "Granted. Pocket Zero can read payment notifications." else "Off. Automatic capture can't work.",
+                value = if (access) "ON" else "OFF",
+                onClick = { runCatching { context.startActivity(NotificationAccess.settingsIntent(context)) }.onFailure { context.startActivity(NotificationAccess.fallbackSettingsIntent()) } },
+            )
+            ToggleRow("Automatic capture", s.automationEnabled, viewModel::setAutomation, subtitle = "Record payments from notifications", icon = "spark", enabled = access)
+            SettingRow("Status and test", icon = "flask", subtitle = "Check detection works end to end", onClick = { onNavigate(SettingsDestination.AUTOMATION) })
+            SettingRow("Notification sources", icon = "activity", value = "${s.enabledSources.size}", onClick = { onNavigate(SettingsDestination.SOURCES) })
+            SettingRow("Duplicate detection", icon = "link", subtitle = "History and items to review", onClick = { onNavigate(SettingsDestination.DUPLICATES) })
+
+            Group("Processing")
+            ToggleRow("Automatic categories", s.autoCategorize, viewModel::setAutoCategorize, subtitle = "Uses merchant names, offline")
+            SettingRow("Automatic approval", value = approvalLabel(s.approvalMode), onClick = { dialog = "approval" })
+            SettingRow("Duplicate time window", value = "${s.duplicateWindowMinutes} min", onClick = { dialog = "window" })
+            ToggleRow("Count cash withdrawals as spending", s.countCashAsSpending, viewModel::setCountCash)
+            SettingRow("Your accounts and learned rules", subtitle = "Recognise self-transfers; manage category rules", onClick = { onNavigate(SettingsDestination.IDENTITY) })
+
+            Group("Money")
+            SettingRow("Currency", value = s.currency, onClick = { dialog = "currency" })
+            SettingRow("Monthly budget", value = s.monthlyBudgetMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "budget" })
+            SettingRow("Starting balance", value = s.startingBalanceMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "balance" })
+
+            Group("Your data")
+            SettingRow("Export backup", icon = "download", subtitle = "Optionally encrypted with a password", onClick = { dialog = "export" })
+            SettingRow("Export CSV", icon = "download", subtitle = "For spreadsheets. Not encrypted.", onClick = { exportCsv.launch("pocketzero-$stamp.csv") })
+            SettingRow("Import or restore", icon = "upload", onClick = { importLauncher.launch(arrayOf("*/*")) })
+            SettingRow("Delete all local data", icon = "trash", onClick = { dialog = "delete" })
+
+            Group("Privacy")
+            ToggleRow(
+                "App lock", s.biometricLock, viewModel::setBiometric, icon = "lock",
+                subtitle = if (viewModel.biometricAvailable) "Fingerprint, face or screen lock" else "Set up a screen lock on your device first",
+                enabled = viewModel.biometricAvailable || s.biometricLock,
+            )
+            SettingRow("Privacy and retention", icon = "shield", subtitle = "What is stored and for how long", onClick = { onNavigate(SettingsDestination.PRIVACY) })
+
+            Group("About")
+            SettingRow("Version", value = BuildConfig.VERSION_NAME, onClick = viewModel::tapVersion)
+            if (s.developerMode || BuildConfig.DEBUG) {
+                SettingRow("Notification simulator", icon = "flask", subtitle = "Developer tool. Test formats without paying.", onClick = { onNavigate(SettingsDestination.SIMULATOR) })
+                if (s.developerMode) SettingRow("Hide developer tools", onClick = viewModel::disableDeveloper)
+            }
+            Spacer(Modifier.height(120.dp))
+        }
+    }
+
+    when (dialog) {
+        "approval" -> ChoiceDialog(
+            "Automatic approval",
+            ApprovalMode.entries.map { it to approvalLabel(it) }, s.approvalMode, viewModel::setApprovalMode, { dialog = null },
+            footer = "Careful: only high-confidence captures count automatically.\nBalanced: medium-confidence captures count but are flagged.\nHands-off: medium confidence counts without a flag.\nLow-confidence captures always wait for you.",
+        )
+        "window" -> ChoiceDialog(
+            "Duplicate time window", listOf(5, 10, 15, 30, 60).map { it to "$it min" }, s.duplicateWindowMinutes, viewModel::setDuplicateWindow, { dialog = null },
+            footer = "How far apart two notifications from different apps can be and still describe the same payment. Matching references are always merged, whatever the gap.",
+        )
+        "currency" -> ChoiceDialog("Currency", Formatters.supportedCurrencies.map { it to it }, s.currency, viewModel::setCurrency, { dialog = null },
+            footer = "Totals include only this currency. Other currencies stay in your history.")
+        "budget" -> AmountDialog(
+            "Monthly budget", s.monthlyBudgetMinor?.let { Money.toDecimal(it).toPlainString() } ?: "",
+            "Shown as remaining budget on Home.", { t -> viewModel.setBudget(Formatters.parseAmount(t)) },
+            onClear = if (s.monthlyBudgetMinor != null) ({ viewModel.setBudget(null) }) else null, onDismiss = { dialog = null },
+        )
+        "balance" -> AmountDialog(
+            "Starting balance", s.startingBalanceMinor?.let { Money.toDecimal(it).toPlainString() } ?: "",
+            "Your balance today. Home shows an estimate that adds recorded income and subtracts recorded spending from now on. It can drift if some payments aren't captured.",
+            { t -> Money.toMinor(t)?.let(viewModel::setStartingBalance) },
+            onClear = if (s.startingBalanceMinor != null) ({ viewModel.setStartingBalance(null) }) else null, onDismiss = { dialog = null },
+        )
+        "export" -> PzDialog("Export backup", { dialog = null }, confirmText = "Choose file", onConfirm = {
+            dialog = null
+            exportJson.launch("pocketzero-$stamp.pzbackup")
+        }) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Text("Includes transactions, categories and learned rules. Original notification text is never exported.", style = Pz.type.bodySmall, color = Pz.colors.secondary)
+                InputField(exportPassword, { exportPassword = it }, "Password (optional, recommended)", KeyboardType.Password, password = true)
+                Text("If you forget the password the backup can't be opened.", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
+            }
+        }
+        "import_password" -> PzDialog("Encrypted backup", { dialog = null; importPassword = "" }, confirmText = "Restore", onConfirm = {
+            importUri?.let { viewModel.import(it, importPassword) }
+            importPassword = ""
+            dialog = null
+        }, confirmEnabled = importPassword.isNotEmpty()) {
+            InputField(importPassword, { importPassword = it }, "Password", KeyboardType.Password, password = true)
+        }
+        "delete" -> PzDialog("Delete everything?", { dialog = null }, confirmText = "Delete", destructive = true, onConfirm = {
+            dialog = null
+            viewModel.deleteEverything(onDataDeleted)
+        }) {
+            Text("All transactions, logs, learned rules and settings on this device will be erased. Export a backup first if you want to keep them.", style = Pz.type.body, color = Pz.colors.secondary)
+        }
+    }
+}
+
+@Composable
+private fun Group(title: String) {
+    Spacer(Modifier.height(Spacing.lg))
+    SectionLabel(title, Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.sm))
+    ThinDivider(Modifier.padding(horizontal = Spacing.screen))
+}

@@ -1,0 +1,129 @@
+package com.pocketzero.presentation.activity
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import androidx.paging.insertSeparators
+import androidx.paging.map
+import com.pocketzero.data.repositories.ActivityFilter
+import com.pocketzero.data.repositories.ActivityKind
+import com.pocketzero.data.repositories.CategoryRepository
+import com.pocketzero.data.repositories.TransactionRepository
+import com.pocketzero.domain.models.Category
+import com.pocketzero.domain.models.Transaction
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import javax.inject.Inject
+
+sealed interface ActivityItem {
+    data class Header(val date: LocalDate) : ActivityItem
+    data class Row(val tx: Transaction) : ActivityItem
+}
+
+enum class DatePreset(val label: String) { ALL("All time"), THIS_MONTH("This month"), LAST_MONTH("Last month"), LAST_90("Last 90 days"), THIS_YEAR("This year") }
+
+data class ActivityControls(
+    val filter: ActivityFilter = ActivityFilter(),
+    val datePreset: DatePreset = DatePreset.ALL,
+    val minAmountText: String = "",
+    val maxAmountText: String = "",
+)
+
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@HiltViewModel
+class ActivityViewModel @Inject constructor(
+    private val repo: TransactionRepository,
+    categories: CategoryRepository,
+) : ViewModel() {
+    private val zone = ZoneId.systemDefault()
+    private val _controls = MutableStateFlow(ActivityControls())
+    val controls: StateFlow<ActivityControls> = _controls.asStateFlow()
+
+    val categories: StateFlow<List<Category>> = categories.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val sources: StateFlow<List<String>> = repo.observeSourceCounts()
+        .map { list -> list.mapNotNull { it.sourcePackage } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val items: Flow<PagingData<ActivityItem>> = _controls
+        .map { it.filter }
+        .debounce(200)
+        .flatMapLatest { repo.paged(it) }
+        .map { page ->
+            page.map<Transaction, ActivityItem> { ActivityItem.Row(it) }
+                .insertSeparators { before, after ->
+                    val a = (after as? ActivityItem.Row)?.tx ?: return@insertSeparators null
+                    val dateAfter = Instant.ofEpochMilli(a.occurredAt).atZone(zone).toLocalDate()
+                    val dateBefore = (before as? ActivityItem.Row)?.tx?.let { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
+                    if (dateBefore != dateAfter) ActivityItem.Header(dateAfter) else null
+                }
+        }
+        .cachedIn(viewModelScope)
+
+    fun setInitialKind(kind: ActivityKind?) {
+        if (kind != null) _controls.update { it.copy(filter = it.filter.copy(kind = kind)) }
+    }
+
+    fun setQuery(q: String) = _controls.update { it.copy(filter = it.filter.copy(query = q)) }
+    fun setKind(k: ActivityKind) = _controls.update { it.copy(filter = it.filter.copy(kind = k)) }
+
+    fun setDatePreset(p: DatePreset) = _controls.update {
+        val today = LocalDate.now(zone)
+        val (from, to) = when (p) {
+            DatePreset.ALL -> null to null
+            DatePreset.THIS_MONTH -> YearMonth.from(today).atDay(1) to null
+            DatePreset.LAST_MONTH -> YearMonth.from(today).minusMonths(1).let { m -> m.atDay(1) to m.atEndOfMonth() }
+            DatePreset.LAST_90 -> today.minusDays(89) to null
+            DatePreset.THIS_YEAR -> today.withDayOfYear(1) to null
+        }
+        it.copy(
+            datePreset = p,
+            filter = it.filter.copy(
+                from = from?.atStartOfDay(zone)?.toInstant()?.toEpochMilli(),
+                to = to?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()?.minus(1),
+            ),
+        )
+    }
+
+    fun toggleCategory(id: String) = _controls.update {
+        val set = it.filter.categoryIds
+        it.copy(filter = it.filter.copy(categoryIds = if (id in set) set - id else set + id))
+    }
+
+    fun toggleSource(pkg: String) = _controls.update {
+        val set = it.filter.sources
+        it.copy(filter = it.filter.copy(sources = if (pkg in set) set - pkg else set + pkg))
+    }
+
+    fun toggleManual() = _controls.update { it.copy(filter = it.filter.copy(manualOnly = !it.filter.manualOnly)) }
+
+    fun setAmountRange(min: String, max: String) = _controls.update {
+        it.copy(
+            minAmountText = min,
+            maxAmountText = max,
+            filter = it.filter.copy(
+                minAmountMinor = com.pocketzero.utils.Formatters.parseAmount(min),
+                maxAmountMinor = com.pocketzero.utils.Formatters.parseAmount(max),
+            ),
+        )
+    }
+
+    fun clearFilters() = _controls.update {
+        ActivityControls(filter = ActivityFilter(query = it.filter.query, kind = it.filter.kind))
+    }
+}

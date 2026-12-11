@@ -36,6 +36,7 @@ data class AppSettings(
     val currency: String = "INR",
     val monthlyBudgetMinor: Long? = null,
     val startingBalanceMinor: Long? = null,
+    val startingBalanceAt: Long? = null,
     val enabledSources: Set<String> = SourceRegistry.defaultEnabled,
     val customSources: Set<String> = emptySet(),
     val storeRawText: Boolean = true,
@@ -72,6 +73,7 @@ class SettingsRepository @Inject constructor(
         val currency = stringPreferencesKey("currency")
         val budget = longPreferencesKey("monthly_budget_minor")
         val startingBalance = longPreferencesKey("starting_balance_minor")
+        val startingBalanceAt = longPreferencesKey("starting_balance_at")
         val enabledSources = stringSetPreferencesKey("enabled_sources")
         val customSources = stringSetPreferencesKey("custom_sources")
         val storeRaw = booleanPreferencesKey("store_raw_text")
@@ -97,6 +99,7 @@ class SettingsRepository @Inject constructor(
                 currency = p[Keys.currency] ?: d.currency,
                 monthlyBudgetMinor = p[Keys.budget],
                 startingBalanceMinor = p[Keys.startingBalance],
+                startingBalanceAt = p[Keys.startingBalanceAt],
                 enabledSources = p[Keys.enabledSources] ?: d.enabledSources,
                 customSources = p[Keys.customSources] ?: d.customSources,
                 storeRawText = p[Keys.storeRaw] ?: d.storeRawText,
@@ -123,7 +126,13 @@ class SettingsRepository @Inject constructor(
     suspend fun setDuplicateWindow(minutes: Int) = edit { it[Keys.dupWindow] = minutes.coerceIn(2, 180) }
     suspend fun setCurrency(code: String) = edit { it[Keys.currency] = code }
     suspend fun setMonthlyBudget(minor: Long?) = edit { if (minor == null || minor <= 0) it.remove(Keys.budget) else it[Keys.budget] = minor }
-    suspend fun setStartingBalance(minor: Long?) = edit { if (minor == null) it.remove(Keys.startingBalance) else it[Keys.startingBalance] = minor }
+    suspend fun setStartingBalance(minor: Long?, at: Long = System.currentTimeMillis()) = edit {
+        if (minor == null) {
+            it.remove(Keys.startingBalance); it.remove(Keys.startingBalanceAt)
+        } else {
+            it[Keys.startingBalance] = minor; it[Keys.startingBalanceAt] = at
+        }
+    }
     suspend fun setSourceEnabled(pkg: String, enabled: Boolean) = edit {
         val current = it[Keys.enabledSources] ?: SourceRegistry.defaultEnabled
         it[Keys.enabledSources] = if (enabled) current + pkg else current - pkg

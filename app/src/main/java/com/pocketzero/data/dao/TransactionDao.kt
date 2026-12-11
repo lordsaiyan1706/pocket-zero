@@ -103,6 +103,11 @@ interface TransactionDao {
     @RawQuery(observedEntities = [TransactionEntity::class])
     fun pagingSource(query: SupportSQLiteQuery): PagingSource<Int, TransactionEntity>
 
-    @RawQuery(observedEntities = [TransactionEntity::class])
-    fun observeAggregate(query: SupportSQLiteQuery): Flow<Long?>
+    /** Net change of money held since a point in time. Transfers and card bill payments are neutral. */
+    @Query(
+        "SELECT COALESCE(SUM(CASE WHEN transactionType IN ('INCOME','REFUND','REVERSAL') THEN amountMinor " +
+            "WHEN transactionType IN ('EXPENSE','CASH_WITHDRAWAL') THEN -amountMinor ELSE 0 END), 0) " +
+            "FROM transactions WHERE reviewStatus != 'SUGGESTED' AND currency = :currency AND transactionTime >= :since",
+    )
+    fun observeNetFlowSince(currency: String, since: Long): Flow<Long>
 }

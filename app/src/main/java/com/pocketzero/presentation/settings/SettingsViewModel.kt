@@ -1,0 +1,124 @@
+package com.pocketzero.presentation.settings
+
+import android.app.Application
+import android.net.Uri
+import androidx.biometric.BiometricManager
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.pocketzero.data.backup.BackupCrypto
+import com.pocketzero.data.backup.BackupManager
+import com.pocketzero.data.preferences.AppSettings
+import com.pocketzero.data.preferences.SettingsRepository
+import com.pocketzero.data.repositories.CategoryRepository
+import com.pocketzero.data.repositories.DataMaintenance
+import com.pocketzero.domain.models.ApprovalMode
+import com.pocketzero.domain.models.Category
+import com.pocketzero.domain.models.MerchantRule
+import com.pocketzero.notification.NotificationAccess
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val app: Application,
+    private val repo: SettingsRepository,
+    private val backup: BackupManager,
+    private val maintenance: DataMaintenance,
+    categoryRepo: CategoryRepository,
+) : AndroidViewModel(app) {
+    val settings: StateFlow<AppSettings> = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    val rules: StateFlow<List<MerchantRule>> = categoryRepo.userRules.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val categories: StateFlow<List<Category>> = categoryRepo.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val categoryRepository = categoryRepo
+
+    private val _access = MutableStateFlow(NotificationAccess.isGranted(app))
+    val access: StateFlow<Boolean> = _access.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private var versionTaps = 0
+
+    fun refresh() { _access.value = NotificationAccess.isGranted(app) }
+    fun consumeMessage() { _message.value = null }
+
+    val biometricAvailable: Boolean
+        get() = BiometricManager.from(app).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+
+    fun setAutomation(v: Boolean) = launch { repo.setAutomationEnabled(v) }
+    fun setAutoCategorize(v: Boolean) = launch { repo.setAutoCategorize(v) }
+    fun setApprovalMode(v: ApprovalMode) = launch { repo.setApprovalMode(v) }
+    fun setDuplicateWindow(v: Int) = launch { repo.setDuplicateWindow(v) }
+    fun setCurrency(v: String) = launch { repo.setCurrency(v) }
+    fun setBudget(minor: Long?) = launch { repo.setMonthlyBudget(minor) }
+    fun setStartingBalance(minor: Long?) = launch { repo.setStartingBalance(minor) }
+    fun setCountCash(v: Boolean) = launch { repo.setCountCash(v) }
+    fun setBiometric(v: Boolean) = launch { repo.setBiometricLock(v) }
+    fun setSelfIdentity(names: Set<String>, vpas: Set<String>, accounts: Set<String>) = launch { repo.setSelfIdentity(names, vpas, accounts) }
+    fun deleteRule(id: String) = launch { categoryRepository.deleteRule(id) }
+
+    fun setStoreRaw(v: Boolean) = launch {
+        repo.setStoreRawText(v)
+        if (!v) maintenance.clearRawTextNow()
+    }
+
+    fun setRetention(days: Int) = launch {
+        repo.setRetentionDays(days)
+        maintenance.applyRetention()
+    }
+
+    fun tapVersion() {
+        if (settings.value.developerMode) return
+        versionTaps++
+        if (versionTaps >= 7) launch {
+            repo.setDeveloperMode(true)
+            _message.value = "Developer tools enabled"
+        }
+    }
+
+    fun disableDeveloper() = launch { repo.setDeveloperMode(false) }
+
+    fun export(uri: Uri, password: String?, csv: Boolean) = launch {
+        runCatching {
+            val bytes = if (csv) backup.exportCsv() else backup.exportJson(password?.takeIf { it.isNotEmpty() }?.toCharArray())
+            withContext(Dispatchers.IO) { app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: error("Cannot write file") }
+        }.onSuccess { _message.value = if (csv) "CSV exported" else if (password.isNullOrEmpty()) "Backup exported" else "Encrypted backup exported" }
+            .onFailure { _message.value = "Export failed" }
+    }
+
+    /** Returns true when the file is encrypted and a password is needed. */
+    suspend fun inspectImport(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching { app.contentResolver.openInputStream(uri)?.use { BackupCrypto.isEncrypted(it.readNBytes(16)) } ?: false }.getOrDefault(false)
+    }
+
+    fun import(uri: Uri, password: String?) = launch {
+        runCatching {
+            val bytes = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read file") }
+            backup.import(bytes, password?.toCharArray())
+        }.onSuccess { _message.value = "Restored ${it.transactions} transactions" }
+            .onFailure { e ->
+                _message.value = when (e) {
+                    is BackupCrypto.WrongPasswordException -> "Wrong password"
+                    is IllegalArgumentException -> e.message ?: "Not a Pocket Zero backup"
+                    else -> "Import failed"
+                }
+            }
+    }
+
+    fun deleteEverything(onDone: () -> Unit) = launch {
+        maintenance.deleteEverything()
+        onDone()
+    }
+
+    private fun launch(block: suspend () -> Unit) = viewModelScope.launch { block() }
+}

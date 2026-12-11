@@ -66,6 +66,7 @@ class TransactionRepository @Inject constructor(
     fun observeAutoCapturedSince(from: Long) = dao.observeAutoCapturedSince(from)
     fun observeLastAutoCapture() = dao.observeLastAutoCapture()
     fun observeSourceCounts() = dao.observeSourceCounts()
+    fun observeNetFlowSince(currency: String, since: Long) = dao.observeNetFlowSince(currency, since)
 
     suspend fun get(id: String): Transaction? = dao.get(id)?.toDomain()
 

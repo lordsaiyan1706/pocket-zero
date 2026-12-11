@@ -1,0 +1,285 @@
+package com.pocketzero.presentation.detail
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketzero.domain.models.ReviewStatus
+import com.pocketzero.domain.models.TimeSource
+import com.pocketzero.domain.models.Transaction
+import com.pocketzero.domain.models.TransactionType
+import com.pocketzero.domain.parsers.SourceRegistry
+import com.pocketzero.presentation.add.EntrySheet
+import com.pocketzero.presentation.components.CategoryVisuals
+import com.pocketzero.presentation.components.Chip
+import com.pocketzero.presentation.components.DotLoader
+import com.pocketzero.presentation.components.DotMatrixText
+import com.pocketzero.presentation.components.IconAction
+import com.pocketzero.presentation.components.PrimaryButton
+import com.pocketzero.presentation.components.ScreenHeader
+import com.pocketzero.presentation.components.SecondaryButton
+import com.pocketzero.presentation.components.SectionLabel
+import com.pocketzero.presentation.components.SettingRow
+import com.pocketzero.presentation.components.ThinDivider
+import com.pocketzero.presentation.components.ToggleRow
+import com.pocketzero.presentation.components.TransactionRow
+import com.pocketzero.presentation.components.isMoneyIn
+import com.pocketzero.presentation.components.isNeutral
+import com.pocketzero.presentation.components.rememberReveal
+import com.pocketzero.presentation.components.title
+import com.pocketzero.presentation.theme.Pz
+import com.pocketzero.presentation.theme.Radii
+import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.utils.Formatters
+
+fun typeLabel(t: TransactionType) = when (t) {
+    TransactionType.EXPENSE -> "Expense"
+    TransactionType.INCOME -> "Income"
+    TransactionType.REFUND -> "Refund"
+    TransactionType.TRANSFER -> "Transfer"
+    TransactionType.CASH_WITHDRAWAL -> "Cash withdrawal"
+    TransactionType.CREDIT_CARD_PAYMENT -> "Card bill payment"
+    TransactionType.REVERSAL -> "Reversal"
+    TransactionType.UNKNOWN -> "Unclassified"
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onOpenTransaction: (String) -> Unit) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var pickCategory by remember { mutableStateOf(false) }
+    var pickType by remember { mutableStateOf(false) }
+    var pickRefund by remember { mutableStateOf(false) }
+    var showOriginal by remember { mutableStateOf(false) }
+
+    val tx = s.tx
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Transaction", onBack = onBack) {
+            if (tx != null) {
+                IconAction("edit", "Edit", { editing = true })
+                IconAction("trash", "Delete", { confirmDelete = true })
+            }
+        }
+        if (tx == null) {
+            if (s.loaded) Text("This transaction no longer exists.", style = Pz.type.body, color = Pz.colors.secondary, modifier = Modifier.padding(Spacing.screen))
+            else DotLoader(Modifier.padding(Spacing.screen))
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            item { Hero(tx, s, onCategory = { pickCategory = true }) }
+            if (tx.reviewStatus != ReviewStatus.CONFIRMED) item { ReviewBlock(tx, onApprove = viewModel::approve, onDelete = { confirmDelete = true }) }
+            item {
+                Spacer(Modifier.height(Spacing.lg))
+                ThinDivider()
+                SettingRow("Type", value = typeLabel(tx.type), onClick = { pickType = true })
+                SettingRow("Category", value = CategoryVisuals.name(tx.categoryId, s.categories), onClick = { pickCategory = true })
+                SettingRow("Payment method", value = tx.paymentMethod.label)
+                tx.accountHint?.let { SettingRow("Account", value = "••$it") }
+                tx.reference?.let { SettingRow("Reference", value = it) }
+                SettingRow(
+                    "Source",
+                    subtitle = if (tx.isManual) "Added manually" else "Detected automatically · ${(tx.confidence * 100).toInt()}% confidence",
+                    value = if (tx.isManual) "Manual" else SourceRegistry.displayName(tx.sourcePackage) + (tx.sourceSender?.let { " · $it" } ?: ""),
+                )
+                ToggleRow("Recurring", tx.isRecurring, viewModel::setRecurring, subtitle = "Subscriptions, rent, bills")
+                ThinDivider()
+            }
+            item {
+                Column(Modifier.padding(Spacing.screen), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (tx.type != TransactionType.TRANSFER) SecondaryButton("Mark as transfer", viewModel::markTransfer, Modifier.fillMaxWidth())
+                    if (tx.isMoneyIn() || tx.type == TransactionType.REFUND) {
+                        SecondaryButton(
+                            if (tx.linkedTransactionId == null) "Link to original expense" else "Change linked expense",
+                            { viewModel.loadRefundCandidates(); pickRefund = true }, Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+            tx.notes?.let { notes ->
+                item {
+                    Column(Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.sm)) {
+                        SectionLabel("Notes")
+                        Spacer(Modifier.height(6.dp))
+                        Text(notes, style = Pz.type.body, color = Pz.colors.primary)
+                    }
+                }
+            }
+            s.linkedOriginal?.let { o ->
+                item { SectionLabel("Refund of", Modifier.padding(start = Spacing.screen, top = Spacing.lg)) }
+                item { TransactionRow(o, s.categories, { onOpenTransaction(o.id) }, showDate = true) }
+            }
+            if (s.refunds.isNotEmpty()) {
+                item { SectionLabel("Refunds", Modifier.padding(start = Spacing.screen, top = Spacing.lg)) }
+                items(s.refunds, key = { "r" + it.id }) { r -> TransactionRow(r, s.categories, { onOpenTransaction(r.id) }, showDate = true) }
+            }
+            if (s.duplicates.isNotEmpty()) {
+                item { SectionLabel("Duplicate detection", Modifier.padding(start = Spacing.screen, top = Spacing.lg, bottom = Spacing.sm)) }
+                items(s.duplicates, key = { "d" + it.event.id }) { d ->
+                    DuplicateCard(
+                        d,
+                        onMerge = { viewModel.confirmDuplicate(d.event.id, onDeleted = onBack) },
+                        onKeepBoth = { viewModel.keepBoth(d.event.id) },
+                        onTransfer = { viewModel.confirmSelfTransfer(d.event.id) },
+                        modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 4.dp),
+                    )
+                }
+            }
+            tx.originalText?.let { text ->
+                item {
+                    Column(Modifier.padding(Spacing.screen)) {
+                        Text(
+                            if (showOriginal) "HIDE ORIGINAL NOTIFICATION" else "SHOW ORIGINAL NOTIFICATION",
+                            style = Pz.type.label, color = Pz.colors.secondary, modifier = Modifier.clickable { showOriginal = !showOriginal }.padding(vertical = 8.dp),
+                        )
+                        AnimatedVisibility(showOriginal) {
+                            Text(
+                                text, style = Pz.type.mono, color = Pz.colors.secondary,
+                                modifier = Modifier.fillMaxWidth().border(0.75.dp, Pz.colors.divider, RoundedCornerShape(Radii.md)).padding(Spacing.md),
+                            )
+                        }
+                    }
+                }
+            }
+            if (s.sameMerchant.isNotEmpty()) {
+                item { SectionLabel("More from ${tx.title()}", Modifier.padding(start = Spacing.screen, top = Spacing.lg)) }
+                items(s.sameMerchant.take(8), key = { "m" + it.id }) { m -> TransactionRow(m, s.categories, { onOpenTransaction(m.id) }, showDate = true) }
+            }
+            item { Spacer(Modifier.height(96.dp)) }
+        }
+    }
+
+    if (editing) EntrySheet(editId = viewModel.id, onDismiss = { editing = false })
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = Pz.colors.surface,
+            title = { Text("Delete transaction?", style = Pz.type.title, color = Pz.colors.primary) },
+            text = { Text("It will be removed from your ledger and totals. This can't be undone.", style = Pz.type.body, color = Pz.colors.secondary) },
+            confirmButton = { TextButton({ confirmDelete = false; viewModel.delete(onBack) }) { Text("DELETE", style = Pz.type.label, color = Pz.colors.expense) } },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text("CANCEL", style = Pz.type.label, color = Pz.colors.primary) } },
+        )
+    }
+
+    if (pickCategory && tx != null) {
+        ModalBottomSheet(onDismissRequest = { pickCategory = false }, containerColor = Pz.colors.surface) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.screen).navigationBarsPadding()) {
+                SectionLabel("Category")
+                Text("Future payments to this merchant will use your choice.", style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.padding(vertical = Spacing.sm))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    s.categories.values.sortedBy { it.sortOrder }.forEach { c ->
+                        Chip(c.name, c.id == tx.categoryId, { viewModel.setCategory(c.id); pickCategory = false })
+                    }
+                }
+                Spacer(Modifier.height(Spacing.lg))
+            }
+        }
+    }
+
+    if (pickType && tx != null) {
+        ModalBottomSheet(onDismissRequest = { pickType = false }, containerColor = Pz.colors.surface) {
+            Column(Modifier.padding(horizontal = Spacing.screen).navigationBarsPadding()) {
+                SectionLabel("What kind of transaction is this?")
+                Spacer(Modifier.height(Spacing.md))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    TransactionType.entries.filter { it != TransactionType.UNKNOWN }.forEach { t ->
+                        Chip(typeLabel(t), tx.type == t, { viewModel.setType(t); pickType = false })
+                    }
+                }
+                Spacer(Modifier.height(Spacing.md))
+                Text("Transfers and card bill payments are left out of spending.", style = Pz.type.bodySmall, color = Pz.colors.secondary)
+                Spacer(Modifier.height(Spacing.lg))
+            }
+        }
+    }
+
+    if (pickRefund && tx != null) {
+        val candidates by viewModel.refundCandidates.collectAsStateWithLifecycle()
+        ModalBottomSheet(onDismissRequest = { pickRefund = false }, containerColor = Pz.colors.surface) {
+            Column(Modifier.navigationBarsPadding()) {
+                SectionLabel("Which expense was refunded?", Modifier.padding(horizontal = Spacing.screen))
+                Spacer(Modifier.height(Spacing.sm))
+                if (candidates.isEmpty()) Text("No expenses of at least this amount in the last 6 months.", style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.padding(Spacing.screen))
+                LazyColumn(Modifier.fillMaxWidth().height(420.dp)) {
+                    items(candidates, key = { it.id }) { c ->
+                        TransactionRow(c, s.categories, { viewModel.linkRefund(c.id); pickRefund = false }, showDate = true)
+                    }
+                }
+                if (tx.linkedTransactionId != null) SecondaryButton("Remove link", { viewModel.linkRefund(null); pickRefund = false }, Modifier.fillMaxWidth().padding(Spacing.screen))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hero(tx: Transaction, s: DetailState, onCategory: () -> Unit) {
+    val reveal = rememberReveal(tx.id, 500)
+    Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.md)) {
+        SectionLabel(typeLabel(tx.type) + if (tx.isNeutral()) " · not counted as spending" else "")
+        Spacer(Modifier.height(Spacing.md))
+        val sign = when { tx.isNeutral() -> ""; tx.isMoneyIn() -> "+"; else -> "-" }
+        DotMatrixText(
+            sign + Formatters.money(tx.amountMinor, tx.currency), dot = 5.dp, gap = 1.5.dp, reveal = reveal,
+            color = if (tx.isMoneyIn()) Pz.colors.income else Pz.colors.primary,
+        )
+        Spacer(Modifier.height(Spacing.md))
+        Text(tx.title(), style = Pz.type.display.copy(fontSize = Pz.type.title.fontSize * 1.4f), color = Pz.colors.primary)
+        Spacer(Modifier.height(4.dp))
+        val time = if (tx.timeSource == TimeSource.PARSED_DATE_ONLY) Formatters.fullDate(tx.occurredAt) else Formatters.fullDate(tx.occurredAt) + " · " + Formatters.time(tx.occurredAt)
+        Text(time, style = Pz.type.mono, color = Pz.colors.secondary)
+        Spacer(Modifier.height(Spacing.sm))
+        Text(
+            CategoryVisuals.name(tx.categoryId, s.categories).uppercase() + "  ›",
+            style = Pz.type.label, color = Pz.colors.primary, modifier = Modifier.clickable(onClick = onCategory).padding(vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun ReviewBlock(tx: Transaction, onApprove: () -> Unit, onDelete: () -> Unit) {
+    Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.lg).fillMaxWidth().border(0.75.dp, Pz.colors.accent.copy(alpha = 0.6f), RoundedCornerShape(Radii.md)).padding(Spacing.md)) {
+        SectionLabel(if (tx.reviewStatus == ReviewStatus.SUGGESTED) "Suggested · not in totals yet" else "Please check", color = Pz.colors.accent)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (tx.reviewStatus == ReviewStatus.SUGGESTED) "We weren't sure enough to add this automatically. Confirm it to include it in your totals."
+            else "This was captured with medium confidence. It's already counted; confirm or fix the details.",
+            style = Pz.type.bodySmall, color = Pz.colors.secondary,
+        )
+        Spacer(Modifier.height(Spacing.md))
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            PrimaryButton("Looks right", onApprove, Modifier.weight(1f))
+            SecondaryButton("Not a payment", onDelete, Modifier.weight(1f))
+        }
+    }
+}

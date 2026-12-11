@@ -1,0 +1,258 @@
+package com.pocketzero.presentation.insights
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pocketzero.domain.insights.InsightsCalculator
+import com.pocketzero.presentation.components.CategoryVisuals
+import com.pocketzero.presentation.components.DotLoader
+import com.pocketzero.presentation.components.IconAction
+import com.pocketzero.presentation.components.MonoBar
+import com.pocketzero.presentation.components.PixelIcon
+import com.pocketzero.presentation.components.ScreenHeader
+import com.pocketzero.presentation.components.SectionLabel
+import com.pocketzero.presentation.components.ThinDivider
+import com.pocketzero.presentation.components.animatedMinor
+import com.pocketzero.presentation.theme.Pz
+import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.utils.Formatters
+import kotlin.math.abs
+import kotlin.math.ceil
+
+@Composable
+fun InsightsScreen(viewModel: InsightsViewModel) {
+    val s by viewModel.state.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("Insights")
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            IconAction("back", "Previous month", viewModel::previousMonth)
+            Text(Formatters.monthTitle(s.month.atDay(1)), style = Pz.type.label, color = Pz.colors.primary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            IconAction("chevron", "Next month", viewModel::nextMonth, color = if (s.isCurrentMonth) Pz.colors.tertiary else Pz.colors.primary)
+        }
+        val summary = s.summary
+        if (s.loading || summary == null) {
+            DotLoader(Modifier.padding(Spacing.screen))
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            item {
+                Column(Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg)) {
+                    SectionLabel("Spent")
+                    Text(Formatters.money(animatedMinor(summary.spentMinor), s.currency), style = Pz.type.display, color = Pz.colors.primary)
+                    s.previous?.let { p ->
+                        if (p.spentMinor > 0) {
+                            val pct = InsightsCalculator.percentChange(p.spentMinor, summary.spentMinor)
+                            Text(
+                                "${if (pct >= 0) "▲" else "▼"} ${abs(pct)}% vs ${if (s.isCurrentMonth) "same days last month" else "previous month"}",
+                                style = Pz.type.label, color = if (pct > 0) Pz.colors.expense else Pz.colors.secondary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (s.observations.isNotEmpty()) {
+                item {
+                    Column(Modifier.padding(horizontal = Spacing.screen), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        s.observations.forEach { o ->
+                            Row(verticalAlignment = Alignment.Top) {
+                                Text("•", style = Pz.type.body, color = Pz.colors.accent)
+                                Spacer(Modifier.width(Spacing.sm))
+                                Text(o, style = Pz.type.body, color = Pz.colors.primary)
+                            }
+                        }
+                    }
+                }
+            }
+            item { Section("Six-month trend") { TrendChart(s.trend, s.currency) } }
+            item {
+                Section("Overview") {
+                    Row(Modifier.fillMaxWidth()) {
+                        Metric("Daily average", Formatters.money(summary.dailyAverageMinor, s.currency), Modifier.weight(1f))
+                        Metric(
+                            "Highest day",
+                            summary.highestDay?.let { Formatters.money(it.amountMinor, s.currency) } ?: "—",
+                            Modifier.weight(1f),
+                            sub = summary.highestDay?.let { Formatters.fullDate(it.date) },
+                        )
+                    }
+                    Spacer(Modifier.height(Spacing.lg))
+                    Row(Modifier.fillMaxWidth()) {
+                        Metric("Income", Formatters.money(summary.incomeMinor, s.currency), Modifier.weight(1f))
+                        Metric("Expenses", Formatters.money(summary.grossExpenseMinor, s.currency), Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(Spacing.md))
+                    val total = (summary.incomeMinor + summary.grossExpenseMinor).coerceAtLeast(1)
+                    MonoBar(summary.incomeMinor.toFloat() / total, height = 6.dp, color = Pz.colors.income)
+                    Spacer(Modifier.height(Spacing.sm))
+                    val net = summary.incomeMinor - summary.spentMinor
+                    Text(
+                        if (net >= 0) "Net ${Formatters.money(net, s.currency)} in after spending" else "Net ${Formatters.money(-net, s.currency)} more spent than received",
+                        style = Pz.type.bodySmall, color = Pz.colors.secondary,
+                    )
+                    if (summary.transfersMinor > 0) {
+                        Text("${Formatters.money(summary.transfersMinor, s.currency)} in transfers and card bills not counted", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
+                    }
+                }
+            }
+            item { Section("Daily spending") { DailyDots(summary.daily.map { it.amountMinor }) } }
+            if (summary.byCategory.isNotEmpty()) {
+                item { SectionLabel("Categories", Modifier.padding(start = Spacing.screen, top = Spacing.xl, bottom = Spacing.md)) }
+                items(summary.byCategory, key = { "c" + it.categoryId }) { c ->
+                    Column(Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PixelIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 12.dp, color = Pz.colors.secondary)
+                            Spacer(Modifier.width(Spacing.sm))
+                            Text(CategoryVisuals.name(c.categoryId, s.categories), style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
+                            Text("${(c.share * 100).toInt()}%", style = Pz.type.label, color = Pz.colors.tertiary)
+                            Spacer(Modifier.width(Spacing.md))
+                            Text(Formatters.money(c.amountMinor, s.currency, decimals = false), style = Pz.type.mono, color = Pz.colors.primary)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        MonoBar(c.share, height = 3.dp)
+                    }
+                }
+            }
+            if (summary.topMerchants.isNotEmpty()) {
+                item { SectionLabel("Top merchants", Modifier.padding(start = Spacing.screen, top = Spacing.xl, bottom = Spacing.sm)) }
+                items(summary.topMerchants.take(5), key = { "m" + it.key }) { m ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(m.name, style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${m.count}×", style = Pz.type.label, color = Pz.colors.tertiary)
+                        Spacer(Modifier.width(Spacing.md))
+                        Text(Formatters.money(m.amountMinor, s.currency, decimals = false), style = Pz.type.mono, color = Pz.colors.primary)
+                    }
+                }
+            }
+            item { SectionLabel("Recurring payments", Modifier.padding(start = Spacing.screen, top = Spacing.xl, bottom = Spacing.sm)) }
+            if (s.recurring.isEmpty()) {
+                item {
+                    Text(
+                        "Nothing repeating yet. Patterns appear after a merchant charges you regularly; you can also mark a payment as recurring.",
+                        style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.padding(horizontal = Spacing.screen),
+                    )
+                }
+            }
+            items(s.recurring, key = { "r" + it.merchantKey + it.currency }) { r ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PixelIcon("repeat", size = 12.dp, color = Pz.colors.secondary)
+                    Spacer(Modifier.width(Spacing.md))
+                    Column(Modifier.weight(1f)) {
+                        Text(r.merchant, style = Pz.type.body, color = Pz.colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val meta = buildList {
+                            add(r.cadence?.label ?: "Marked by you")
+                            add("${r.occurrences}×")
+                            r.nextExpectedAt?.let { add("next ~${Formatters.day(it)}") }
+                        }
+                        Text(meta.joinToString("  ·  ").uppercase(), style = Pz.type.label, color = Pz.colors.tertiary)
+                    }
+                    Text(Formatters.money(r.typicalAmountMinor, r.currency), style = Pz.type.mono, color = Pz.colors.primary)
+                }
+            }
+            item { Spacer(Modifier.height(120.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.xl)) {
+        SectionLabel(title)
+        Spacer(Modifier.height(Spacing.md))
+        content()
+        Spacer(Modifier.height(Spacing.sm))
+        ThinDivider()
+    }
+}
+
+@Composable
+private fun Metric(label: String, value: String, modifier: Modifier, sub: String? = null) {
+    Column(modifier) {
+        SectionLabel(label)
+        Spacer(Modifier.height(4.dp))
+        Text(value, style = Pz.type.monoLarge, color = Pz.colors.primary, maxLines = 1)
+        if (sub != null) Text(sub, style = Pz.type.label, color = Pz.colors.tertiary)
+    }
+}
+
+/** Six columns of dots; the selected (last) month is lit fully white. */
+@Composable
+private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: String) {
+    val max = trend.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+    val rows = 12
+    val on = Pz.colors.primary
+    val dim = Pz.colors.secondary
+    val off = Pz.colors.dotOff
+    val description = trend.joinToString { "${Formatters.shortMonth(it.first.atDay(1))} ${Formatters.money(it.second, currency, false)}" }
+    Column(Modifier.semantics { contentDescription = "Monthly spending: $description" }) {
+        Canvas(Modifier.fillMaxWidth().height(132.dp)) {
+            val colW = size.width / trend.size.coerceAtLeast(1)
+            val pitch = size.height / rows
+            val r = pitch * 0.32f
+            trend.forEachIndexed { i, (_, v) ->
+                val lit = if (v <= 0) 0 else ceil(v.toDouble() / max * rows).toInt().coerceIn(1, rows)
+                val isLast = i == trend.lastIndex
+                for (row in 0 until rows) {
+                    val fromBottom = rows - row
+                    val cx = i * colW + colW / 2
+                    val cy = row * pitch + pitch / 2
+                    for (dx in listOf(-1, 0, 1)) {
+                        val color = if (fromBottom <= lit) (if (isLast) on else dim) else off
+                        drawCircle(color, r, Offset(cx + dx * pitch * 0.85f, cy))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        Row(Modifier.fillMaxWidth()) {
+            trend.forEach { (m, v) ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(Formatters.shortMonth(m.atDay(1)), style = Pz.type.label, color = Pz.colors.secondary)
+                    Text(Formatters.compact(v, currency), style = Pz.type.label, color = Pz.colors.tertiary)
+                }
+            }
+        }
+    }
+}
+
+/** One dot column per day of the month, height proportional to spending. */
+@Composable
+private fun DailyDots(values: List<Long>) {
+    val max = values.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val rows = 8
+    val on = Pz.colors.primary
+    val off = Pz.colors.dotOff
+    Canvas(Modifier.fillMaxWidth().height(72.dp)) {
+        if (values.isEmpty()) return@Canvas
+        val colW = size.width / values.size
+        val pitch = size.height / rows
+        val r = minOf(colW, pitch) * 0.32f
+        values.forEachIndexed { i, v ->
+            val lit = if (v <= 0) 0 else ceil(v.toDouble() / max * rows).toInt().coerceIn(1, rows)
+            for (row in 0 until rows) {
+                val fromBottom = rows - row
+                drawCircle(if (fromBottom <= lit) on else off, r, Offset(i * colW + colW / 2, row * pitch + pitch / 2))
+            }
+        }
+    }
+}
