@@ -113,3 +113,26 @@ object DebtSimplifier {
     fun unsimplified(pairs: Map<String, Map<String, Long>>): List<Transfer> =
         pairs.flatMap { (d, m) -> m.map { (c, amt) -> Transfer(d, c, amt) } }.sortedByDescending { it.amountMinor }
 }
+
+/** Spreads a payment between two people across the groups (scopes) where [from] owes [to]. */
+object SettlementAllocator {
+    /**
+     * @param owedByScope how much [from] owes [to] in each scope (group id, or null for outside groups); non-positive
+     *   entries are ignored. Scopes are filled largest debt first; anything left over is returned under the null scope.
+     */
+    fun allocate(amountMinor: Long, owedByScope: Map<String?, Long>): List<Pair<String?, Long>> {
+        var left = amountMinor
+        val out = mutableListOf<Pair<String?, Long>>()
+        owedByScope.filter { it.value > 0 }.entries.sortedWith(compareByDescending<Map.Entry<String?, Long>> { it.value }.thenBy { it.key ?: "" }).forEach { (scope, owed) ->
+            if (left <= 0) return@forEach
+            val pay = minOf(owed, left)
+            out += scope to pay
+            left -= pay
+        }
+        if (left > 0) {
+            val i = out.indexOfFirst { it.first == null }
+            if (i >= 0) out[i] = null to (out[i].second + left) else out += null to left
+        }
+        return out
+    }
+}

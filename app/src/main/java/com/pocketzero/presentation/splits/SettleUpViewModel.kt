@@ -133,7 +133,19 @@ class SettleUpViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val at = s.linked?.occurredAt ?: s.date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
-                splits.recordSettlement(Settlement("", s.groupId, s.from!!, s.to!!, s.amountMinor, s.currency, s.method, at, s.note, s.linked?.id))
+                val parts = if (s.groupId != null) listOf<Pair<String?, Long>>(s.groupId to s.amountMinor) else {
+                    // A payment between friends clears their debts group by group, so group balances stay right too.
+                    val snap = splits.snapshot.first()
+                    val scopes = (snap.expenses.map { it.groupId } + snap.settlements.map { it.groupId }).distinct()
+                    val owed = scopes.associateWith { gid ->
+                        val pairs = BalanceCalculator.pairwise(snap.expenses.filter { it.groupId == gid }, snap.settlements.filter { it.groupId == gid })
+                        BalanceCalculator.between(pairs, s.to!!, s.from!!)
+                    }
+                    com.pocketzero.domain.splits.SettlementAllocator.allocate(s.amountMinor, owed)
+                }
+                splits.recordSettlements(parts.mapIndexed { i, (gid, amt) ->
+                    Settlement("", gid, s.from!!, s.to!!, amt, s.currency, s.method, at, s.note, if (i == 0) s.linked?.id else null)
+                })
                 _state.update { it.copy(saved = true) }
             } catch (e: SplitValidationException) {
                 _state.update { it.copy(error = e.message) }

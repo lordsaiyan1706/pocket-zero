@@ -206,6 +206,11 @@ class SplitsRepository @Inject constructor(private val db: PocketZeroDatabase) {
         id
     }
 
+    /** Several settlements that belong together (one payment spread over groups): all or nothing. */
+    suspend fun recordSettlements(list: List<Settlement>, now: Long = System.currentTimeMillis()): List<String> = db.withTransaction {
+        list.map { recordSettlement(it, now) }
+    }
+
     /** Undo: the settlement is marked deleted (kept for history) and balances return to what they were. */
     suspend fun undoSettlement(id: String, now: Long = System.currentTimeMillis()) = db.withTransaction {
         val s = dao.settlement(id) ?: return@withTransaction

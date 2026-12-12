@@ -196,3 +196,12 @@ class SplitEngineTest {
         assertThat(PersonalAccounting.effectiveTransactions(list, emptyList(), emptyList(), "me")).isEqualTo(list)
     }
 }
+
+class SettlementAllocatorTest {
+    @Test fun `friend payment clears group debts largest first and keeps any extra outside groups`() {
+        val owed = mapOf<String?, Long>("goa" to 1_000_00, "flat" to 300_00, "office" to -200_00)
+        assertThat(SettlementAllocator.allocate(1_100_00, owed)).containsExactly("goa" to 1_000_00L, "flat" to 100_00L).inOrder()
+        assertThat(SettlementAllocator.allocate(1_500_00, owed)).containsExactly("goa" to 1_000_00L, "flat" to 300_00L, null to 200_00L).inOrder()
+        assertThat(SettlementAllocator.allocate(50_00, emptyMap())).containsExactly(null to 50_00L)
+    }
+}

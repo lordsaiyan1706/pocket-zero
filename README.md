@@ -32,6 +32,9 @@ sans fonts, so no font files are bundled.
 - **Offline categorisation.** A built-in merchant map, keyword rules and rules learned from your corrections.
 - **Insights.** Monthly trend, categories, top merchants, daily average, highest day, income versus expenses,
   recurring payments and short factual observations. There is no financial advice.
+- **Splits.** Groups and friends, with equal, exact, percentage or share splits and one or several payers.
+  Balances are calculated per member, debts can be simplified, and settlements can be partial or full and undone.
+  Any detected payment can be split with one tap. Only your share counts as your spending. See [docs/SPLITS.md](docs/SPLITS.md).
 - **Manual entry.** A bottom sheet with a numeric keypad and merchant-based category suggestions.
 - **Privacy.** Data stays on the device, there are no accounts or analytics, and Android backup is disabled.
   Exports can be encrypted (AES-256-GCM). Raw notification text is retained for a period you set, and an optional app lock is available.
