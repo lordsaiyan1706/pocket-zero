@@ -2,6 +2,7 @@ package com.pocketzero.presentation.activity
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,13 +63,21 @@ import com.pocketzero.presentation.theme.Spacing
 import com.pocketzero.utils.Formatters
 
 @Composable
-fun ActivityScreen(viewModel: ActivityViewModel, initialKind: ActivityKind?, onOpenTransaction: (String) -> Unit) {
+fun ActivityScreen(
+    viewModel: ActivityViewModel,
+    initialKind: ActivityKind?,
+    onOpenTransaction: (String) -> Unit,
+    onOpenSplitExpense: (String) -> Unit = {},
+    onOpenPayments: () -> Unit = {},
+) {
     LaunchedEffect(initialKind) { viewModel.setInitialKind(initialKind) }
     val controls by viewModel.controls.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val items = viewModel.items.collectAsLazyPagingItems()
     var showFilters by rememberSaveable { mutableStateOf(false) }
     val catMap = remember(categories) { categories.associateBy { it.id } }
+    val badges by viewModel.badges.collectAsStateWithLifecycle()
+    val splitsSnap by viewModel.splitsSnapshot.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Activity") {
@@ -86,6 +95,10 @@ fun ActivityScreen(viewModel: ActivityViewModel, initialKind: ActivityKind?, onO
         ) {
             ActivityKind.entries.forEach { k -> Chip(k.label, controls.filter.kind == k, { viewModel.setKind(k) }) }
         }
+        if (controls.filter.kind == ActivityKind.SHARED) {
+            SharedActivity(splitsSnap, catMap, controls.filter.query, onOpenSplitExpense, onOpenPayments)
+            return@Column
+        }
         LazyColumn(Modifier.fillMaxSize()) {
             items(items.itemCount, key = items.itemKey { if (it is ActivityItem.Row) it.tx.id else "h-${(it as ActivityItem.Header).date}" }, contentType = items.itemContentType { it::class }) { i ->
                 when (val item = items[i]) {
@@ -94,7 +107,7 @@ fun ActivityScreen(viewModel: ActivityViewModel, initialKind: ActivityKind?, onO
                         style = Pz.type.label, color = Pz.colors.secondary,
                         modifier = Modifier.padding(start = Spacing.screen, top = Spacing.lg, bottom = Spacing.xs),
                     )
-                    is ActivityItem.Row -> TransactionRow(item.tx, catMap, onClick = { onOpenTransaction(item.tx.id) }, modifier = Modifier.animateItem())
+                    is ActivityItem.Row -> TransactionRow(item.tx, catMap, onClick = { onOpenTransaction(item.tx.id) }, modifier = Modifier.animateItem(), badge = badges[item.tx.id])
                     null -> Spacer(Modifier.height(64.dp))
                 }
             }
@@ -191,5 +204,56 @@ private fun AmountBox(value: String, onChange: (String) -> Unit, hint: String, m
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+
+/** Group expenses and settlements, newest first. Personal transactions stay in the other tabs. */
+@Composable
+private fun SharedActivity(
+    snap: com.pocketzero.data.repositories.SplitsSnapshot?,
+    cats: Map<String, com.pocketzero.domain.models.Category>,
+    query: String,
+    onOpenExpense: (String) -> Unit,
+    onOpenPayments: () -> Unit,
+) {
+    if (snap == null) return
+    val q = query.trim().lowercase()
+    val expenses = snap.expenses.filter { q.isEmpty() || it.title.lowercase().contains(q) }
+    val payments = snap.settlements.filter { q.isEmpty() || snap.name(it.fromPersonId).lowercase().contains(q) || snap.name(it.toPersonId).lowercase().contains(q) }
+    val rows: List<Pair<Long, @Composable () -> Unit>> =
+        expenses.map { e ->
+            e.occurredAt to @Composable {
+                val net = com.pocketzero.presentation.splits.SplitsUi.myNetIn(e, snap.me?.id)
+                Row(Modifier.fillMaxWidth().clickable { onOpenExpense(e.id) }.padding(horizontal = Spacing.screen, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.pocketzero.presentation.components.IconTile(com.pocketzero.presentation.components.CategoryVisuals.icon(e.categoryId, cats))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.title, style = Pz.type.body, color = Pz.colors.primary)
+                        Text(listOf(e.groupId?.let { snap.groupsById[it]?.name } ?: "Friends", "Split (${e.shares.size})", Formatters.relativeDay(e.occurredAt)).joinToString(" · "), style = Pz.type.bodySmall, color = Pz.colors.secondary)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(Formatters.money(e.amountMinor, e.currency), style = Pz.type.mono, color = Pz.colors.primary)
+                        com.pocketzero.presentation.components.BalanceLine(net, e.currency, oweLabel = "you borrowed", owedLabel = "you lent")
+                    }
+                }
+            }
+        } + payments.map { p ->
+            p.occurredAt to @Composable {
+                Row(Modifier.fillMaxWidth().clickable(onClick = onOpenPayments).padding(horizontal = Spacing.screen, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.pocketzero.presentation.components.IconTile("swap")
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${snap.name(p.fromPersonId)} paid ${snap.name(p.toPersonId)}", style = Pz.type.body, color = Pz.colors.primary)
+                        Text(listOfNotNull("Settlement", p.method.label, p.groupId?.let { snap.groupsById[it]?.name }, Formatters.relativeDay(p.occurredAt)).joinToString(" · "), style = Pz.type.bodySmall, color = Pz.colors.secondary)
+                    }
+                    Text(Formatters.money(p.amountMinor, p.currency), style = Pz.type.mono, color = Pz.colors.secondary)
+                }
+            }
+        }
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (rows.isEmpty()) item { EmptyState("Nothing shared yet", "Group expenses and settlements from Splits appear here.") }
+        rows.sortedByDescending { it.first }.forEach { (_, content) -> item { content() } }
+        item { Spacer(Modifier.height(120.dp)) }
     }
 }

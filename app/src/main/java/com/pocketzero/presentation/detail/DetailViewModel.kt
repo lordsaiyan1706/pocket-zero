@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class SplitLinkInfo(val expenseId: String, val groupName: String?, val people: Int, val myShareMinor: Long)
+data class SettlementLinkInfo(val settlementId: String, val description: String)
+
 data class DetailState(
     val loaded: Boolean = false,
     val tx: Transaction? = null,
@@ -30,6 +33,8 @@ data class DetailState(
     val duplicates: List<DuplicateLogItem> = emptyList(),
     val sameMerchant: List<Transaction> = emptyList(),
     val categories: Map<String, Category> = emptyMap(),
+    val split: SplitLinkInfo? = null,
+    val settlement: SettlementLinkInfo? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -39,6 +44,7 @@ class DetailViewModel @Inject constructor(
     private val repo: TransactionRepository,
     private val dupRepo: DuplicateRepository,
     categories: CategoryRepository,
+    splits: com.pocketzero.data.repositories.SplitsRepository,
 ) : ViewModel() {
     val id: String = checkNotNull(handle["id"])
 
@@ -54,9 +60,17 @@ class DetailViewModel @Inject constructor(
         combine(
             txFlow.flatMapLatest { t -> t?.merchantKey?.let { repo.observeSameMerchant(it, id) } ?: flowOf(emptyList()) },
             categories.categories,
-        ) { a, b -> a to b },
+            splits.snapshot,
+        ) { a, b, c -> Triple(a, b, c) },
     ) { tx, original, refunds, dups, rest ->
-        DetailState(true, tx, original, refunds, dups, rest.first, rest.second.associateBy { it.id })
+        val snap = rest.third
+        val split = snap.expenses.firstOrNull { it.sourceTransactionId == id }?.let { e ->
+            SplitLinkInfo(e.id, e.groupId?.let { snap.groupsById[it]?.name }, e.shares.size, e.shares.filter { it.personId == snap.me?.id }.sumOf { it.amountMinor })
+        }
+        val settlement = snap.settlements.firstOrNull { it.linkedTransactionId == id }?.let { st ->
+            SettlementLinkInfo(st.id, "${snap.name(st.fromPersonId)} paid ${snap.name(st.toPersonId)}" + (st.groupId?.let { g -> " · ${snap.groupsById[g]?.name}" } ?: ""))
+        }
+        DetailState(true, tx, original, refunds, dups, rest.first, rest.second.associateBy { it.id }, split, settlement)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
 
     fun setCategory(categoryId: String) = viewModelScope.launch { repo.changeCategory(id, categoryId) }

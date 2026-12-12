@@ -122,6 +122,21 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                     }
                 }
             }
+            s.shared?.let { sh ->
+                item {
+                    Section("Shared money") {
+                        Text(
+                            "Spending above counts only your share of split expenses. The rest is tracked here.",
+                            style = Pz.type.bodySmall, color = Pz.colors.secondary,
+                        )
+                        Spacer(Modifier.height(Spacing.sm))
+                        SharedLine("Paid on behalf of others", sh.paidForOthersMinor, s.currency)
+                        SharedLine("Your share of what others paid", sh.othersPaidForYouMinor, s.currency)
+                        SharedLine("Settlements you paid", sh.settlementsPaidMinor, s.currency)
+                        SharedLine("Settlements you received", sh.settlementsReceivedMinor, s.currency)
+                    }
+                }
+            }
             item { Section("Daily spending") { DailyBars(summary.daily.map { it.amountMinor }) } }
             if (summary.byCategory.isNotEmpty()) {
                 item { SectionLabel("Categories", Modifier.padding(start = Spacing.screen, top = Spacing.xl, bottom = Spacing.md)) }
@@ -178,6 +193,14 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
             }
             item { Spacer(Modifier.height(120.dp)) }
         }
+    }
+}
+
+@Composable
+private fun SharedLine(label: String, amount: Long, currency: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(label, style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
+        Text(Formatters.money(amount, currency), style = Pz.type.mono, color = if (amount > 0) Pz.colors.primary else Pz.colors.tertiary)
     }
 }
 

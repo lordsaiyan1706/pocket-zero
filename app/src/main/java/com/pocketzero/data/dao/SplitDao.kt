@@ -105,6 +105,14 @@ interface SplitDao {
     @Upsert
     suspend fun upsertSettlement(s: SettlementEntity)
 
+    // Full dumps for backup.
+    @Query("SELECT * FROM people") suspend fun allPeople(): List<PersonEntity>
+    @Query("SELECT * FROM split_groups") suspend fun allGroups(): List<SplitGroupEntity>
+    @Query("SELECT * FROM group_members") suspend fun allMembers(): List<GroupMemberEntity>
+    @Transaction @Query("SELECT * FROM split_expenses") suspend fun allExpenses(): List<ExpenseWithParts>
+    @Query("SELECT * FROM settlements") suspend fun allSettlements(): List<SettlementEntity>
+    @Upsert suspend fun upsertPerson(p: PersonEntity)
+
     @Query("DELETE FROM split_expenses")
     suspend fun deleteAllExpenses()
 

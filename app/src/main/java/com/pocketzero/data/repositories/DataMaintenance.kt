@@ -15,6 +15,8 @@ class DataMaintenance @Inject constructor(
     private val settings: SettingsRepository,
     private val categories: CategoryRepository,
 ) {
+    /** Receipt photos attached to split expenses (set by the app; null in tests). */
+    var receiptsDir: java.io.File? = null
     /** Applies the user's retention settings. Runs daily in the background and when settings change. */
     suspend fun applyRetention(now: Long = System.currentTimeMillis()) {
         val s = settings.current()
@@ -62,6 +64,7 @@ class DataMaintenance @Inject constructor(
             db.merchantRuleDao().deleteAll()
         }
         settings.clear()
+        receiptsDir?.deleteRecursively()
         categories.seedDefaults()
     }
 

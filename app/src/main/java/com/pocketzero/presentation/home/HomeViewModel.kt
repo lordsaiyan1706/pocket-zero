@@ -50,6 +50,7 @@ data class HomeUiState(
     /** Starting balance plus recorded flows since it was set. Only shown when the user gave a starting balance. */
     val estimatedBalanceMinor: Long? = null,
     val recent: List<Transaction> = emptyList(),
+    val badges: Map<String, String> = emptyMap(),
     val categories: Map<String, Category> = emptyMap(),
     val pendingReview: Int = 0,
     val automation: AutomationUi = AutomationUi(),
@@ -74,7 +75,9 @@ class HomeViewModel @Inject constructor(
     settings: SettingsRepository,
     state: AutomationState,
     private val insights: InsightsCalculator,
+    splits: com.pocketzero.data.repositories.SplitsRepository,
 ) : AndroidViewModel(app) {
+    private val splitsSnapshot = splits.snapshot
 
     private val zone = ZoneId.systemDefault()
     private val refresh = MutableStateFlow(0)
@@ -115,23 +118,27 @@ class HomeViewModel @Inject constructor(
     }
 
     val ui: StateFlow<HomeUiState> = combine(
-        combine(window, balance) { a, b -> a to b },
+        combine(window, balance, splitsSnapshot) { a, b, c -> Triple(a, b, c) },
         settings.settings,
         categories.categories,
         transactions.observeReviewCount(),
         automation,
-    ) { (txs, bal), s, cats, review, auto ->
+    ) { (txs, bal, shared), s, cats, review, auto ->
+        // Split payments count only your share; settlement payments aren't spending (see PersonalAccounting).
+        val effective = com.pocketzero.domain.splits.PersonalAccounting.effectiveTransactions(txs, shared.expenses, shared.settlements, shared.me?.id)
         val today = LocalDate.now(zone)
         val rules = SpendingRules(s.currency, s.countCashAsSpending)
         HomeUiState(
             loading = false,
             today = today,
             currency = s.currency,
-            month = insights.month(txs, YearMonth.from(today), today, rules),
-            previousToDate = insights.previousMonthToDate(txs, today, rules),
+            month = insights.month(effective, YearMonth.from(today), today, rules),
+            previousToDate = insights.previousMonthToDate(effective, today, rules),
             budgetMinor = s.monthlyBudgetMinor,
             estimatedBalanceMinor = bal,
             recent = txs.take(8),
+            badges = shared.expenses.mapNotNull { e -> e.sourceTransactionId?.let { it to ((e.groupId?.let { g -> shared.groupsById[g]?.name } ?: "Friends") + " · Split (${e.shares.size})") } }.toMap() +
+                shared.settlements.mapNotNull { st -> st.linkedTransactionId?.let { it to "Settlement" } }.toMap(),
             categories = cats.associateBy { it.id },
             pendingReview = review,
             automation = auto,

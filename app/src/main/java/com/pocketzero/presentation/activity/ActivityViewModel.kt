@@ -50,7 +50,18 @@ data class ActivityControls(
 class ActivityViewModel @Inject constructor(
     private val repo: TransactionRepository,
     categories: CategoryRepository,
+    splits: com.pocketzero.data.repositories.SplitsRepository,
 ) : ViewModel() {
+    val splitsSnapshot: StateFlow<com.pocketzero.data.repositories.SplitsSnapshot?> = splits.snapshot.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Labels for personal transactions that were split or recorded as settlements. */
+    val badges: StateFlow<Map<String, String>> = splits.snapshot.map { snap ->
+        val m = HashMap<String, String>()
+        snap.expenses.forEach { e -> e.sourceTransactionId?.let { m[it] = (e.groupId?.let { g -> snap.groupsById[g]?.name } ?: "Friends") + " · Split (${e.shares.size})" } }
+        snap.settlements.forEach { st -> st.linkedTransactionId?.let { m[it] = "Settlement · " + snap.name(if (st.fromPersonId == snap.me?.id) st.toPersonId else st.fromPersonId) } }
+        m
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     private val zone = ZoneId.systemDefault()
     private val _controls = MutableStateFlow(ActivityControls())
     val controls: StateFlow<ActivityControls> = _controls.asStateFlow()

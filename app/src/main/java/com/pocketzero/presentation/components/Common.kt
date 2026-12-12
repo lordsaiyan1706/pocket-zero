@@ -284,7 +284,7 @@ fun AmountText(tx: Transaction, style: TextStyle = Pz.type.mono, modifier: Modif
 }
 
 @Composable
-fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: () -> Unit, modifier: Modifier = Modifier, showDate: Boolean = false) {
+fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: () -> Unit, modifier: Modifier = Modifier, showDate: Boolean = false, badge: String? = null) {
     val c = Pz.colors
     Row(
         modifier
@@ -321,7 +321,7 @@ fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: 
             }
             Spacer(Modifier.height(2.dp))
             val meta = buildList {
-                add(CategoryVisuals.name(tx.categoryId, categories))
+                add(badge ?: CategoryVisuals.name(tx.categoryId, categories))
                 add(if (showDate) Formatters.relativeDay(tx.occurredAt) + " " + Formatters.time(tx.occurredAt) else Formatters.time(tx.occurredAt))
                 add(if (tx.isManual) "Manual" else SourceRegistry.displayName(tx.sourcePackage))
             }

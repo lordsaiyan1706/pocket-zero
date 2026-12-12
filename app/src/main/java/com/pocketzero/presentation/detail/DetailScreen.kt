@@ -74,7 +74,14 @@ fun typeLabel(t: TransactionType) = when (t) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onOpenTransaction: (String) -> Unit) {
+fun DetailScreen(
+    viewModel: DetailViewModel,
+    onBack: () -> Unit,
+    onOpenTransaction: (String) -> Unit,
+    onSplit: (String) -> Unit = {},
+    onOpenSplit: (String) -> Unit = {},
+    onSettle: (String) -> Unit = {},
+) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -116,7 +123,28 @@ fun DetailScreen(viewModel: DetailViewModel, onBack: () -> Unit, onOpenTransacti
                 ThinDivider()
             }
             item {
+                val split = s.split
+                val settlement = s.settlement
+                if (split != null) {
+                    SettingRow(
+                        "Split" + (split.groupName?.let { " in $it" } ?: " with friends"), icon = "split",
+                        subtitle = "${split.people} people · your share ${Formatters.money(split.myShareMinor, tx.currency)} counts as your spending",
+                        onClick = { onOpenSplit(split.expenseId) },
+                    )
+                    ThinDivider()
+                } else if (settlement != null) {
+                    SettingRow("Recorded as a settlement", icon = "swap", subtitle = settlement.description + " · not counted as spending", onClick = { onOpenSplit("") })
+                    ThinDivider()
+                }
+            }
+            item {
                 Column(Modifier.padding(Spacing.screen), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (s.split == null && s.settlement == null && (tx.type == TransactionType.EXPENSE || tx.type == TransactionType.UNKNOWN)) {
+                        PrimaryButton("Split expense", { onSplit(tx.id) }, Modifier.fillMaxWidth())
+                    }
+                    if (s.split == null && s.settlement == null && tx.type != TransactionType.REFUND && tx.type != TransactionType.REVERSAL) {
+                        SecondaryButton("Record as settlement", { onSettle(tx.id) }, Modifier.fillMaxWidth())
+                    }
                     if (tx.type != TransactionType.TRANSFER) SecondaryButton("Mark as transfer", viewModel::markTransfer, Modifier.fillMaxWidth())
                     if (tx.isMoneyIn() || tx.type == TransactionType.REFUND) {
                         SecondaryButton(

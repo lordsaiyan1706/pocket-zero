@@ -3,7 +3,10 @@ package com.pocketzero.data.repositories
 import androidx.sqlite.db.SimpleSQLiteQuery
 
 enum class ActivityKind(val label: String) {
-    ALL("All"), EXPENSES("Expenses"), INCOME("Income"), TRANSFERS("Transfers"), REFUNDS("Refunds"), PENDING("Review");
+    ALL("All"), EXPENSES("Expenses"), INCOME("Income"), TRANSFERS("Transfers"), REFUNDS("Refunds"),
+    /** Group expenses and settlements from Splits (not personal transactions). */
+    SHARED("Shared"),
+    PENDING("Review");
 }
 
 data class ActivityFilter(
@@ -25,7 +28,7 @@ data class ActivityFilter(
         val where = mutableListOf<String>()
         val args = mutableListOf<Any>()
         when (kind) {
-            ActivityKind.ALL -> Unit
+            ActivityKind.ALL, ActivityKind.SHARED -> Unit
             ActivityKind.EXPENSES -> where += "transactionType IN ('EXPENSE','CASH_WITHDRAWAL')"
             ActivityKind.INCOME -> where += "transactionType = 'INCOME'"
             ActivityKind.TRANSFERS -> where += "transactionType IN ('TRANSFER','CREDIT_CARD_PAYMENT')"

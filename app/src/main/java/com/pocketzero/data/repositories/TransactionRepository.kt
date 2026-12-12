@@ -70,6 +70,10 @@ class TransactionRepository @Inject constructor(
 
     suspend fun get(id: String): Transaction? = dao.get(id)?.toDomain()
 
+    /** Detected payments of exactly this amount near a date: candidates to link a split or settlement to. */
+    suspend fun paymentsNear(amountMinor: Long, currency: String, at: Long, days: Int = 3): List<Transaction> =
+        dao.findByAmountBetween(amountMinor, currency, at - days * DAY, at + days * DAY).map { it.toDomain() }
+
     fun paged(filter: ActivityFilter): Flow<PagingData<Transaction>> =
         Pager(PagingConfig(pageSize = 40, prefetchDistance = 20, enablePlaceholders = false)) { dao.pagingSource(filter.toQuery()) }
             .flow.map { page -> page.map { it.toDomain() } }

@@ -5,6 +5,16 @@ import com.pocketzero.data.database.PocketZeroDatabase
 import com.pocketzero.data.entities.CategoryEntity
 import com.pocketzero.data.entities.MerchantRuleEntity
 import com.pocketzero.data.entities.TransactionEntity
+import com.pocketzero.data.entities.ExpensePayerEntity
+import com.pocketzero.data.entities.ExpenseShareEntity
+import com.pocketzero.data.entities.GroupMemberEntity
+import com.pocketzero.data.entities.PersonEntity
+import com.pocketzero.data.entities.SettlementEntity
+import com.pocketzero.data.entities.SplitExpenseEntity
+import com.pocketzero.data.entities.SplitGroupEntity
+import com.pocketzero.domain.splits.GroupKind
+import com.pocketzero.domain.splits.SettlementMethod
+import com.pocketzero.domain.splits.SplitMethod
 import com.pocketzero.domain.models.CategoryType
 import com.pocketzero.domain.models.Money
 import com.pocketzero.domain.models.PaymentMethod
@@ -54,14 +64,34 @@ data class BackupCategory(val id: String, val name: String, val icon: String, va
 @Serializable
 data class BackupRule(val id: String, val pattern: String, val categoryId: String, val userDefined: Boolean, val updatedAt: Long)
 
+@Serializable data class BackupPerson(val id: String, val name: String, val phone: String? = null, val email: String? = null, val isMe: Boolean, val archived: Boolean = false, val createdAt: Long, val updatedAt: Long)
+@Serializable data class BackupGroup(val id: String, val name: String, val kind: String, val icon: String, val description: String? = null, val currency: String, val archived: Boolean, val simplifyDebts: Boolean, val deleted: Boolean, val createdAt: Long, val updatedAt: Long)
+@Serializable data class BackupMember(val groupId: String, val personId: String, val joinedAt: Long, val removedAt: Long? = null)
+@Serializable data class BackupPart(val personId: String, val amountMinor: Long, val input: Long? = null)
+@Serializable data class BackupSplitExpense(
+    val id: String, val groupId: String? = null, val title: String, val amountMinor: Long, val currency: String, val categoryId: String, val occurredAt: Long,
+    val method: String, val notes: String? = null, val sourceTransactionId: String? = null, val deleted: Boolean, val createdAt: Long, val updatedAt: Long,
+    val payers: List<BackupPart>, val shares: List<BackupPart>,
+)
+@Serializable data class BackupSettlement(
+    val id: String, val groupId: String? = null, val fromPersonId: String, val toPersonId: String, val amountMinor: Long, val currency: String, val method: String,
+    val occurredAt: Long, val note: String? = null, val linkedTransactionId: String? = null, val deleted: Boolean, val createdAt: Long, val updatedAt: Long,
+)
+
 @Serializable
 data class BackupFile(
     val format: String = FORMAT,
-    val version: Int = 1,
+    val version: Int = 2,
     val exportedAt: Long,
     val transactions: List<BackupTransaction>,
     val categories: List<BackupCategory>,
     val merchantRules: List<BackupRule>,
+    // Splits (added in backup version 2; absent in older files).
+    val people: List<BackupPerson> = emptyList(),
+    val groups: List<BackupGroup> = emptyList(),
+    val members: List<BackupMember> = emptyList(),
+    val splitExpenses: List<BackupSplitExpense> = emptyList(),
+    val settlements: List<BackupSettlement> = emptyList(),
 ) {
     companion object { const val FORMAT = "pocketzero-backup" }
 }
@@ -81,6 +111,17 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
             transactions = db.transactionDao().all().map { it.toBackup() },
             categories = db.categoryDao().all().map { BackupCategory(it.id, it.name, it.icon, it.categoryType.name, it.isDefault, it.sortOrder) },
             merchantRules = db.merchantRuleDao().all().map { BackupRule(it.id, it.merchantPattern, it.categoryId, it.userDefined, it.updatedAt) },
+            people = db.splitDao().allPeople().map { BackupPerson(it.id, it.name, it.phone, it.email, it.isMe, it.archived, it.createdAt, it.updatedAt) },
+            groups = db.splitDao().allGroups().map { BackupGroup(it.id, it.name, it.kind.name, it.icon, it.description, it.currency, it.archived, it.simplifyDebts, it.deleted, it.createdAt, it.updatedAt) },
+            members = db.splitDao().allMembers().map { BackupMember(it.groupId, it.personId, it.joinedAt, it.removedAt) },
+            splitExpenses = db.splitDao().allExpenses().map { w ->
+                val e = w.expense
+                BackupSplitExpense(e.id, e.groupId, e.title, e.amountMinor, e.currency, e.categoryId, e.occurredAt, e.method.name, e.notes, e.sourceTransactionId, e.deleted, e.createdAt, e.updatedAt,
+                    w.payers.map { BackupPart(it.personId, it.amountMinor) }, w.shares.map { BackupPart(it.personId, it.amountMinor, it.input) })
+            },
+            settlements = db.splitDao().allSettlements().map {
+                BackupSettlement(it.id, it.groupId, it.fromPersonId, it.toPersonId, it.amountMinor, it.currency, it.method.name, it.occurredAt, it.note, it.linkedTransactionId, it.deleted, it.createdAt, it.updatedAt)
+            },
         )
         val bytes = json.encodeToString(BackupFile.serializer(), file).toByteArray(Charsets.UTF_8)
         return if (password != null && password.isNotEmpty()) BackupCrypto.encrypt(bytes, password) else bytes
@@ -125,8 +166,40 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
             })
             db.merchantRuleDao().upsertAll(file.merchantRules.map { MerchantRuleEntity(it.id, it.pattern, it.categoryId, it.userDefined, it.updatedAt) })
             db.transactionDao().upsertAll(file.transactions.map { it.toEntity() })
+            restoreSplits(file)
         }
         return ImportSummary(file.transactions.size, file.merchantRules.size)
+    }
+
+    private suspend fun restoreSplits(file: BackupFile) {
+        val dao = db.splitDao()
+        val existingMe = dao.me()
+        // A backup's "me" becomes this device's "me" so balances keep their point of view.
+        val meRemap = file.people.firstOrNull { it.isMe }?.id?.let { old -> if (existingMe != null && existingMe.id != old) old to existingMe.id else null }
+        fun pid(id: String) = if (meRemap != null && id == meRemap.first) meRemap.second else id
+        val txIds = db.transactionDao().all().map { it.id }.toSet()
+        file.people.filter { !(it.isMe && existingMe != null) }.forEach {
+            dao.upsertPerson(PersonEntity(it.id, it.name, it.phone, it.email, it.isMe, it.archived, it.createdAt, it.updatedAt))
+        }
+        file.groups.forEach {
+            dao.upsertGroup(SplitGroupEntity(it.id, it.name, enumOr(it.kind, GroupKind.OTHER), it.icon, it.description, it.currency, it.archived, it.simplifyDebts, it.deleted, it.createdAt, it.updatedAt))
+        }
+        file.members.forEach { dao.upsertMember(GroupMemberEntity(it.groupId, pid(it.personId), it.joinedAt, it.removedAt)) }
+        file.splitExpenses.forEach { e ->
+            dao.upsertExpense(
+                SplitExpenseEntity(e.id, e.groupId, e.title, e.amountMinor, e.currency, e.categoryId, e.occurredAt, enumOr(e.method, SplitMethod.EXACT), e.notes, null,
+                    e.sourceTransactionId?.takeIf { it in txIds }, e.deleted, e.createdAt, e.updatedAt),
+            )
+            dao.clearPayers(e.id); dao.clearShares(e.id)
+            dao.insertPayers(e.payers.map { ExpensePayerEntity(e.id, pid(it.personId), it.amountMinor) })
+            dao.insertShares(e.shares.map { ExpenseShareEntity(e.id, pid(it.personId), it.amountMinor, it.input) })
+        }
+        file.settlements.forEach {
+            dao.upsertSettlement(
+                SettlementEntity(it.id, it.groupId, pid(it.fromPersonId), pid(it.toPersonId), it.amountMinor, it.currency, enumOr(it.method, SettlementMethod.OTHER), it.occurredAt,
+                    it.note, it.linkedTransactionId?.takeIf { t -> t in txIds }, it.deleted, it.createdAt, it.updatedAt),
+            )
+        }
     }
 
     private fun TransactionEntity.toBackup() = BackupTransaction(

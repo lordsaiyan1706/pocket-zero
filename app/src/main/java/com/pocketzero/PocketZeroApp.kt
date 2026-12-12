@@ -26,6 +26,7 @@ class PocketZeroApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        maintenance.receiptsDir = java.io.File(filesDir, "receipts")
         scope.launch {
             categories.seedDefaults()
             runCatching { maintenance.recheckCaptures() }

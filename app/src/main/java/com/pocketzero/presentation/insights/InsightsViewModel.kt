@@ -35,6 +35,7 @@ data class InsightsState(
     val recurring: List<RecurringPattern> = emptyList(),
     val observations: List<String> = emptyList(),
     val categories: Map<String, Category> = emptyMap(),
+    val shared: com.pocketzero.domain.splits.PersonalAccounting.SharedSummary? = null,
 )
 
 @HiltViewModel
@@ -44,7 +45,9 @@ class InsightsViewModel @Inject constructor(
     categories: CategoryRepository,
     private val calculator: InsightsCalculator,
     private val recurringDetector: RecurringDetector,
+    splits: com.pocketzero.data.repositories.SplitsRepository,
 ) : ViewModel() {
+    private val splitsSnapshot = splits.snapshot
     private val zone = ZoneId.systemDefault()
     private val selected = MutableStateFlow(YearMonth.now(zone))
 
@@ -55,7 +58,8 @@ class InsightsViewModel @Inject constructor(
         YearMonth.now(zone).minusMonths(14).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
     )
 
-    val state: StateFlow<InsightsState> = combine(history, selected, settings.settings, categories.categories) { txs, month, s, cats ->
+    val state: StateFlow<InsightsState> = combine(history, selected, settings.settings, categories.categories, splitsSnapshot) { realTxs, month, s, cats, shared ->
+        val txs = com.pocketzero.domain.splits.PersonalAccounting.effectiveTransactions(realTxs, shared.expenses, shared.settlements, shared.me?.id)
         val today = LocalDate.now(zone)
         val rules = SpendingRules(s.currency, s.countCashAsSpending)
         val isCurrent = month == YearMonth.from(today)
@@ -63,7 +67,7 @@ class InsightsViewModel @Inject constructor(
         // Current month is compared with the same days of last month; past months with the whole previous month.
         val previous = if (isCurrent) calculator.previousMonthToDate(txs, today, rules)
         else calculator.month(txs, month.minusMonths(1), today, rules)
-        val recurring = recurringDetector.detect(txs)
+        val recurring = recurringDetector.detect(realTxs)
         val catMap = cats.associateBy { it.id }
         val monthStart = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
         InsightsState(
@@ -77,6 +81,11 @@ class InsightsViewModel @Inject constructor(
             recurring = recurring,
             observations = calculator.observations(summary, previous, if (isCurrent) recurring else emptyList(), catMap.mapValues { it.value.name }, monthStart),
             categories = catMap,
+            shared = com.pocketzero.domain.splits.PersonalAccounting.summary(
+                shared.expenses, shared.settlements, shared.me?.id,
+                com.pocketzero.domain.splits.PersonalAccounting.Period(monthStart, month.atEndOfMonth().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1),
+                s.currency,
+            ).takeIf { it.paidForOthersMinor + it.othersPaidForYouMinor + it.settlementsPaidMinor + it.settlementsReceivedMinor > 0 },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }

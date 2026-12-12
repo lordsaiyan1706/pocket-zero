@@ -65,6 +65,18 @@ import com.pocketzero.presentation.settings.SettingsDestination
 import com.pocketzero.presentation.settings.SettingsScreen
 import com.pocketzero.presentation.settings.SimulatorScreen
 import com.pocketzero.presentation.settings.SourcesScreen
+import com.pocketzero.presentation.splits.ExpenseEditorScreen
+import com.pocketzero.presentation.splits.FriendDetailScreen
+import com.pocketzero.presentation.splits.GroupDetailScreen
+import com.pocketzero.presentation.splits.GroupFormScreen
+import com.pocketzero.presentation.splits.SettleUpScreen
+import com.pocketzero.presentation.splits.SettlementHistoryScreen
+import com.pocketzero.presentation.splits.SimplifyDebtsScreen
+import com.pocketzero.presentation.splits.SplitExpenseDetailScreen
+import com.pocketzero.presentation.splits.SplitsDashboardScreen
+import com.pocketzero.presentation.splits.SplitsNav
+import com.pocketzero.presentation.splits.SplitsViewModel
+import androidx.compose.runtime.LaunchedEffect
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Radii
 import kotlinx.coroutines.launch
@@ -75,6 +87,20 @@ object Routes {
     const val INSIGHTS = "insights"
     const val SETTINGS = "settings"
     const val TX = "tx/{id}"
+    const val SPLITS = "splits"
+    const val GROUP = "splits/group/{id}"
+    const val GROUP_NEW = "splits/group-new"
+    const val GROUP_SETTINGS = "splits/group/{id}/settings"
+    const val FRIEND = "splits/friend/{id}"
+    const val SPLIT_EXPENSE = "splits/expense/{id}"
+    const val EDITOR = "splits/editor?id={id}&groupId={groupId}&friendId={friendId}&txId={txId}"
+    const val SETTLE = "splits/settle?groupId={groupId}&from={from}&to={to}&amount={amount}&txId={txId}"
+    const val HISTORY = "splits/history?groupId={groupId}"
+    const val SIMPLIFY = "splits/simplify/{groupId}"
+    fun editor(id: String? = null, groupId: String? = null, friendId: String? = null, txId: String? = null) =
+        "splits/editor?" + listOfNotNull(id?.let { "id=$it" }, groupId?.let { "groupId=$it" }, friendId?.let { "friendId=$it" }, txId?.let { "txId=$it" }).joinToString("&")
+    fun settle(groupId: String? = null, from: String? = null, to: String? = null, amount: Long? = null, txId: String? = null) =
+        "splits/settle?" + listOfNotNull(groupId?.let { "groupId=$it" }, from?.let { "from=$it" }, to?.let { "to=$it" }, amount?.let { "amount=$it" }, txId?.let { "txId=$it" }).joinToString("&")
     fun activity(kind: ActivityKind? = null) = if (kind == null) "activity" else "activity?kind=${kind.name}"
     fun tx(id: String) = "tx/$id"
     fun settings(d: SettingsDestination) = "settings/${d.name.lowercase()}"
@@ -85,6 +111,7 @@ private data class Tab(val route: String, val navRoute: String, val label: Strin
 private val TABS = listOf(
     Tab(Routes.HOME, Routes.HOME, "Home", "home"),
     Tab(Routes.ACTIVITY, Routes.activity(), "Activity", "activity"),
+    Tab(Routes.SPLITS, Routes.SPLITS, "Splits", "people"),
     Tab(Routes.INSIGHTS, Routes.INSIGHTS, "Insights", "insights"),
     Tab(Routes.SETTINGS, Routes.SETTINGS, "Settings", "settings"),
 )
@@ -99,6 +126,22 @@ fun MainNavigation() {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val message: (String) -> Unit = { m -> scope.launch { snackbar.showSnackbar(m) } }
+    val splitsVm: SplitsViewModel = hiltViewModel()
+    LaunchedEffect(Unit) { splitsVm.messages.collect { message(it) } }
+    val splitsNav = remember(nav) {
+        object : SplitsNav {
+            override fun group(id: String) = nav.navigate("splits/group/$id")
+            override fun newGroup() = nav.navigate(Routes.GROUP_NEW)
+            override fun friend(id: String) = nav.navigate("splits/friend/$id")
+            override fun addExpense(groupId: String?, friendId: String?, transactionId: String?) = nav.navigate(Routes.editor(groupId = groupId, friendId = friendId, txId = transactionId))
+            override fun expense(id: String) = nav.navigate("splits/expense/$id")
+            override fun settle(groupId: String?, from: String?, to: String?, amount: Long?, transactionId: String?) = nav.navigate(Routes.settle(groupId, from, to, amount, transactionId))
+            override fun groupSettings(id: String) = nav.navigate("splits/group/$id/settings")
+            override fun history(groupId: String?) = nav.navigate("splits/history" + (groupId?.let { "?groupId=$it" } ?: ""))
+            override fun simplify(groupId: String) = nav.navigate("splits/simplify/$groupId")
+            override fun back() { nav.popBackStack() }
+        }
+    }
 
     Scaffold(
         containerColor = Pz.colors.background,
@@ -125,7 +168,10 @@ fun MainNavigation() {
             }
             composable(Routes.ACTIVITY, arguments = listOf(navArgument("kind") { type = NavType.StringType; nullable = true; defaultValue = null })) { entry ->
                 val kind = entry.arguments?.getString("kind")?.let { k -> ActivityKind.entries.firstOrNull { it.name == k } }
-                ActivityScreen(hiltViewModel(), kind, onOpenTransaction = { nav.navigate(Routes.tx(it)) })
+                ActivityScreen(
+                    hiltViewModel(), kind, onOpenTransaction = { nav.navigate(Routes.tx(it)) },
+                    onOpenSplitExpense = { nav.navigate("splits/expense/$it") }, onOpenPayments = { nav.navigate("splits/history") },
+                )
             }
             composable(Routes.INSIGHTS) { InsightsScreen(hiltViewModel()) }
             composable(Routes.SETTINGS) {
@@ -140,7 +186,45 @@ fun MainNavigation() {
                 Routes.TX, arguments = listOf(navArgument("id") { type = NavType.StringType }),
                 enterTransition = { slideInHorizontally { it / 4 } + fadeIn() }, popExitTransition = { slideOutHorizontally { it / 4 } + fadeOut() },
             ) {
-                DetailScreen(hiltViewModel(), onBack = { nav.popBackStack() }, onOpenTransaction = { nav.navigate(Routes.tx(it)) })
+                DetailScreen(
+                    hiltViewModel(), onBack = { nav.popBackStack() }, onOpenTransaction = { nav.navigate(Routes.tx(it)) },
+                    onSplit = { nav.navigate(Routes.editor(txId = it)) },
+                    onOpenSplit = { id -> if (id.isEmpty()) nav.navigate("splits/history") else nav.navigate("splits/expense/$id") },
+                    onSettle = { nav.navigate(Routes.settle(txId = it)) },
+                )
+            }
+            composable(Routes.SPLITS) { SplitsDashboardScreen(splitsVm, splitsNav) }
+            composable(Routes.GROUP, arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                GroupDetailScreen(splitsVm, e.arguments!!.getString("id")!!, splitsNav)
+            }
+            composable(Routes.GROUP_NEW) {
+                GroupFormScreen(splitsVm, null, splitsNav, onCreated = { id -> nav.navigate("splits/group/$id") { popUpTo(Routes.GROUP_NEW) { inclusive = true } } })
+            }
+            composable(Routes.GROUP_SETTINGS, arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                GroupFormScreen(splitsVm, e.arguments!!.getString("id")!!, splitsNav, onCreated = {})
+            }
+            composable(Routes.FRIEND, arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                FriendDetailScreen(splitsVm, e.arguments!!.getString("id")!!, splitsNav)
+            }
+            composable(Routes.SPLIT_EXPENSE, arguments = listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                val id = e.arguments!!.getString("id")!!
+                SplitExpenseDetailScreen(splitsVm, id, splitsNav, onEdit = { nav.navigate(Routes.editor(id = id)) }, onOpenTransaction = { nav.navigate(Routes.tx(it)) })
+            }
+            composable(Routes.EDITOR, arguments = listOf("id", "groupId", "friendId", "txId").map { navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null } }) { e ->
+                val a = e.arguments!!
+                ExpenseEditorScreen(splitsVm, a.getString("id"), a.getString("groupId"), a.getString("friendId"), a.getString("txId"),
+                    onDone = { message("Expense saved"); nav.popBackStack() }, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.SETTLE, arguments = listOf("groupId", "from", "to", "amount", "txId").map { navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null } }) { e ->
+                val a = e.arguments!!
+                SettleUpScreen(splitsVm, a.getString("groupId"), a.getString("from"), a.getString("to"), a.getString("amount")?.toLongOrNull(), a.getString("txId"),
+                    onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.HISTORY, arguments = listOf(navArgument("groupId") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
+                SettlementHistoryScreen(splitsVm, e.arguments?.getString("groupId"), onBack = { nav.popBackStack() })
+            }
+            composable(Routes.SIMPLIFY, arguments = listOf(navArgument("groupId") { type = NavType.StringType })) { e ->
+                SimplifyDebtsScreen(splitsVm, e.arguments!!.getString("groupId")!!, splitsNav)
             }
             composable(Routes.settings(SettingsDestination.AUTOMATION)) { AutomationScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
             composable(Routes.settings(SettingsDestination.SOURCES)) { SourcesScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }

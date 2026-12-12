@@ -139,6 +139,20 @@ class SplitsDataTest {
         assertThat(snap.name(others[0])).isEqualTo("Ankit") // history still names them
     }
 
+    @Test fun `backup restores groups, expenses and settlements with balances intact`() = runTest {
+        val (g, me, others) = goaGroup()
+        repo.saveExpense(expense(g, me, 3_000_00, listOf(me) + others))
+        repo.recordSettlement(Settlement("", g, others[0], me, 400_00, "INR", SettlementMethod.CASH, 2_000))
+        val before = repo.snapshot.first().groupNets(g)
+        val bytes = com.pocketzero.data.backup.BackupManager(db).exportJson("pw".toCharArray())
+        repo.deleteAll()
+        assertThat(repo.snapshot.first().groups).isEmpty()
+        com.pocketzero.data.backup.BackupManager(db).import(bytes, "pw".toCharArray())
+        val after = repo.snapshot.first()
+        assertThat(after.groups.single().name).isEqualTo("Goa Trip")
+        assertThat(after.groupNets(g)).isEqualTo(before)
+    }
+
     private fun personal(id: String, amount: Long) = Transaction(
         id, amount, "INR", "Artjuna", "artjuna", "food", TransactionType.EXPENSE, PaymentMethod.UPI, 1_000, TimeSource.NOTIFICATION_TIME, null, null,
         "gpay", null, SourceType.UPI_APP, null, 0.9, false, true, ReviewStatus.CONFIRMED, false, null, null, 0, 0,

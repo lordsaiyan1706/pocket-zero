@@ -43,6 +43,22 @@ import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Apartment
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.BeachAccess
+import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.CallSplit
+import androidx.compose.material.icons.outlined.Celebration
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.PersonAddAlt
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.SportsEsports
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -96,6 +112,22 @@ object AppIcons {
         "upload" to Icons.Outlined.FileUpload,
         "flask" to Icons.Outlined.Science,
         "warning" to Icons.Outlined.WarningAmber,
+        "people" to Icons.Outlined.Groups,
+        "heart" to Icons.Outlined.FavoriteBorder,
+        "work" to Icons.Outlined.WorkOutline,
+        "camera" to Icons.Outlined.PhotoCamera,
+        "info" to Icons.Outlined.Info,
+        "more" to Icons.Outlined.MoreHoriz,
+        "share" to Icons.Outlined.Share,
+        "person_add" to Icons.Outlined.PersonAddAlt,
+        "archive" to Icons.Outlined.Archive,
+        "history" to Icons.Outlined.History,
+        "split" to Icons.Outlined.CallSplit,
+        "beach" to Icons.Outlined.BeachAccess,
+        "party" to Icons.Outlined.Celebration,
+        "sports" to Icons.Outlined.SportsEsports,
+        "calendar" to Icons.Outlined.CalendarToday,
+        "arrow_right" to Icons.AutoMirrored.Outlined.ArrowForward,
     )
 
     fun has(name: String) = map.containsKey(name)

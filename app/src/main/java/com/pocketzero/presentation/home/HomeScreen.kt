@@ -89,7 +89,7 @@ fun HomeContent(
             item { EmptyState("Nothing yet", "Payments appear here as they happen. You can also add one with +.") }
         }
         items(ui.recent, key = { it.id }) { tx ->
-            TransactionRow(tx, ui.categories, onClick = { onOpenTransaction(tx.id) }, showDate = true, modifier = Modifier.animateItem())
+            TransactionRow(tx, ui.categories, onClick = { onOpenTransaction(tx.id) }, showDate = true, modifier = Modifier.animateItem(), badge = ui.badges[tx.id])
         }
         item { Spacer(Modifier.height(120.dp)) }
     }
