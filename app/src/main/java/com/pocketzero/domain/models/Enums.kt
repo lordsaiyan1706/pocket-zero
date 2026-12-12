@@ -60,6 +60,8 @@ enum class SourceType {
     SMS_NOTIFICATION,
     MANUAL,
     SIMULATOR,
+    /** Your share of a group expense someone else paid (no personal transaction exists). */
+    SHARED,
     UNKNOWN;
 
     val label: String
@@ -72,6 +74,7 @@ enum class SourceType {
             SMS_NOTIFICATION -> "Bank SMS"
             MANUAL -> "Manual"
             SIMULATOR -> "Simulator"
+            SHARED -> "Shared"
             UNKNOWN -> "Unknown app"
         }
 }

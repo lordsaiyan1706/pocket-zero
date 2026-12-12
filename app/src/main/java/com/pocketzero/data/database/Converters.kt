@@ -29,6 +29,12 @@ class Converters {
     @TypeConverter fun toReason(v: String) = enumValueOrDefault(v, DuplicateReason.PROBABLE_MATCH)
     @TypeConverter fun fromResolution(v: DuplicateResolution) = v.name
     @TypeConverter fun toResolution(v: String) = enumValueOrDefault(v, DuplicateResolution.PENDING)
+    @TypeConverter fun fromGroupKind(v: com.pocketzero.domain.splits.GroupKind) = v.name
+    @TypeConverter fun toGroupKind(v: String) = enumValueOrDefault(v, com.pocketzero.domain.splits.GroupKind.OTHER)
+    @TypeConverter fun fromSplitMethod(v: com.pocketzero.domain.splits.SplitMethod) = v.name
+    @TypeConverter fun toSplitMethod(v: String) = enumValueOrDefault(v, com.pocketzero.domain.splits.SplitMethod.EXACT)
+    @TypeConverter fun fromSettlementMethod(v: com.pocketzero.domain.splits.SettlementMethod) = v.name
+    @TypeConverter fun toSettlementMethod(v: String) = enumValueOrDefault(v, com.pocketzero.domain.splits.SettlementMethod.OTHER)
     @TypeConverter fun fromCategoryType(v: CategoryType) = v.name
     @TypeConverter fun toCategoryType(v: String) = enumValueOrDefault(v, CategoryType.EXPENSE)
 

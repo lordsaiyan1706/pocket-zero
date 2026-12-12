@@ -52,8 +52,9 @@ android {
         }
     }
     sourceSets {
-        // Exported Room schemas double as migration-test fixtures.
-        getByName("test").assets.srcDir("$projectDir/schemas")
+        // Exported Room schemas double as migration-test fixtures. Robolectric reads the debug variant's assets,
+        // so they are added there (debug builds only; release is unaffected).
+        getByName("debug").assets.srcDir("$projectDir/schemas")
     }
 }
 

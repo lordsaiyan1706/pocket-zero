@@ -50,6 +50,12 @@ class DataMaintenance @Inject constructor(
     /** Deletes every transaction, log and learned rule, and resets settings. */
     suspend fun deleteEverything() {
         db.withTransaction {
+            // Splits first: its rows reference people and transactions.
+            db.splitDao().deleteAllExpenses()
+            db.splitDao().deleteAllSettlements()
+            db.splitDao().deleteAllMembers()
+            db.splitDao().deleteAllGroups()
+            db.splitDao().deleteAllPeople()
             db.transactionDao().deleteAll()
             db.notificationEventDao().deleteAll()
             db.duplicateEventDao().deleteAll()
