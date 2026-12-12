@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Switch
@@ -126,10 +127,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
             .clip(RoundedCornerShape(Radii.pill))
             .background(if (enabled) Pz.colors.primary else Pz.colors.surfaceRaised)
             .clickable(enabled = enabled, role = Role.Button) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
-            .padding(horizontal = Spacing.lg),
+            .padding(horizontal = Spacing.md),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) Pz.colors.background else Pz.colors.tertiary)
+        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) Pz.colors.background else Pz.colors.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -141,10 +142,10 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             .clip(RoundedCornerShape(Radii.pill))
             .border(BorderStroke(1.dp, if (enabled) Pz.colors.tertiary else Pz.colors.divider), RoundedCornerShape(Radii.pill))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = Spacing.lg),
+            .padding(horizontal = Spacing.md),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) color else Pz.colors.tertiary)
+        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) color else Pz.colors.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -182,12 +183,17 @@ fun SettingRow(
             AppIcon(icon, size = 20.dp, color = Pz.colors.secondary)
             Spacer(Modifier.width(Spacing.md))
         }
+        // Values are capped in width so a long one wraps on the right instead of crushing the title.
         Column(Modifier.weight(1f)) {
             Text(title, style = Pz.type.body, color = Pz.colors.primary)
             if (subtitle != null) Text(subtitle, style = Pz.type.bodySmall, color = Pz.colors.secondary)
         }
         if (value != null) {
-            Text(value, style = Pz.type.mono, color = Pz.colors.secondary, maxLines = 1)
+            Spacer(Modifier.width(Spacing.md))
+            Text(
+                value, style = Pz.type.mono, color = Pz.colors.secondary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.widthIn(max = 180.dp),
+            )
             Spacer(Modifier.width(Spacing.sm))
         }
         if (trailing != null) trailing() else if (onClick != null) AppIcon("chevron", size = 18.dp, color = Pz.colors.tertiary)

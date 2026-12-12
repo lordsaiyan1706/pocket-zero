@@ -3,6 +3,8 @@ package com.pocketzero.data.repositories
 import androidx.room.withTransaction
 import com.pocketzero.data.database.PocketZeroDatabase
 import com.pocketzero.data.preferences.SettingsRepository
+import com.pocketzero.domain.models.ReviewStatus
+import com.pocketzero.domain.parsers.TransactionDetector
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,6 +25,27 @@ class DataMaintenance @Inject constructor(
     }
 
     suspend fun clearRawTextNow() = db.transactionDao().clearAllRawText()
+
+    /**
+     * After the detection rules improve, re-run them once over stored automatic captures that still have their
+     * notification text. Entries that no longer qualify (bill reminders, loan offers, ...) are moved to review and
+     * leave the totals. Nothing is deleted; the user decides. Returns how many were moved.
+     */
+    suspend fun recheckCaptures(now: Long = System.currentTimeMillis()): Int {
+        if (settings.detectorRulesVersion() >= TransactionDetector.RULES_VERSION) return 0
+        var moved = 0
+        db.withTransaction {
+            db.transactionDao().autoCapturesWithText().forEach { t ->
+                val text = t.originalNotificationText ?: return@forEach
+                if (TransactionDetector.detect(text) != TransactionDetector.Outcome.TRANSACTION) {
+                    db.transactionDao().update(t.copy(reviewStatus = ReviewStatus.SUGGESTED, isVerified = false, updatedAt = now))
+                    moved++
+                }
+            }
+        }
+        settings.setDetectorRulesVersion(TransactionDetector.RULES_VERSION)
+        return moved
+    }
 
     /** Deletes every transaction, log and learned rule, and resets settings. */
     suspend fun deleteEverything() {

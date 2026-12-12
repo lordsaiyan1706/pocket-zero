@@ -36,7 +36,7 @@ import org.robolectric.annotation.Config
 
 /** The engine against the real Room schema and SQL, not the in-memory fake. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = android.app.Application::class)
 class RoomPipelineTest {
     private lateinit var db: PocketZeroDatabase
     private lateinit var processor: TransactionProcessor
@@ -132,6 +132,26 @@ class RoomPipelineTest {
         val restored = db.transactionDao().all().single()
         assertThat(restored.merchant).isEqualTo("Swiggy")
         assertThat(restored.originalNotificationText).isNull()
+    }
+
+    @Test fun `stored reminders and loan offers are moved out of totals once after a rules update`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = com.pocketzero.data.preferences.SettingsRepository(context)
+        settings.setDetectorRulesVersion(1)
+        val genuine = post(notif(Pkg.GPAY, "You paid ₹250 to Swiggy", at(9, 0))).transaction!!
+        val base = db.transactionDao().get(genuine.id)!!
+        val bill = base.copy(id = "bill", amountMinor = 53_800, originalNotificationText = "BZ-BSNLBL-S • Dear Customer, Your Bill-no-555780888 For Rs.538 due on23/11/2026.Ignore if already paid. BSNL.")
+        val loan = base.copy(id = "loan", amountMinor = 203_900_000, transactionType = com.pocketzero.domain.models.TransactionType.INCOME,
+            originalNotificationText = "HDFC BANK LOAN • Get Rs.20,39,000 credited instantly on your Credit Card XX1117. Avail now: hdfcbk.io/k/abc T&C apply")
+        db.transactionDao().insert(bill)
+        db.transactionDao().insert(loan)
+        val maintenance = com.pocketzero.data.repositories.DataMaintenance(db, settings, CategoryRepository(db))
+        assertThat(maintenance.recheckCaptures()).isEqualTo(2)
+        assertThat(db.transactionDao().get("bill")!!.reviewStatus).isEqualTo(ReviewStatus.SUGGESTED)
+        assertThat(db.transactionDao().get("loan")!!.reviewStatus).isEqualTo(ReviewStatus.SUGGESTED)
+        assertThat(db.transactionDao().get(genuine.id)!!.reviewStatus).isEqualTo(ReviewStatus.CONFIRMED)
+        // Runs only once per rules version.
+        assertThat(maintenance.recheckCaptures()).isEqualTo(0)
     }
 
     @Test fun `retention clears raw text but keeps the transaction`() = runTest {

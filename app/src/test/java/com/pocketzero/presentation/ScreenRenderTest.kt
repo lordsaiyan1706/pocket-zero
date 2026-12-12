@@ -47,7 +47,7 @@ import java.time.ZoneId
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi", application = android.app.Application::class)
 class ScreenRenderTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
@@ -137,6 +137,18 @@ class ScreenRenderTest {
         Column {
             ScreenHeader("Activity")
             sample.take(8).forEach { TransactionRow(it, categories, {}, showDate = true) }
+        }
+    }
+
+    /** Regression: a long value used to squeeze the title into one letter per line. */
+    @Test fun detailRows() = capture("detail_rows") {
+        Column {
+            com.pocketzero.presentation.components.SettingRow("Payment method", value = "Credit card")
+            com.pocketzero.presentation.components.SettingRow("Account", value = "••1117")
+            com.pocketzero.presentation.components.SettingRow(
+                "Source", subtitle = "Detected automatically · 60% confidence", value = "Google Messages · HDFC BANK LOAN",
+            )
+            com.pocketzero.presentation.components.ToggleRow("Recurring", false, {}, subtitle = "Subscriptions, rent, bills")
         }
     }
 

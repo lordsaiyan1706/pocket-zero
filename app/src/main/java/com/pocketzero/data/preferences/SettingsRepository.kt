@@ -84,6 +84,7 @@ class SettingsRepository @Inject constructor(
         val selfVpas = stringSetPreferencesKey("self_vpas")
         val selfAccounts = stringSetPreferencesKey("self_accounts")
         val developer = booleanPreferencesKey("developer_mode")
+        val detectorVersion = intPreferencesKey("detector_rules_version")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data
@@ -155,6 +156,9 @@ class SettingsRepository @Inject constructor(
         it[Keys.selfAccounts] = accounts.map { a -> a.filter(Char::isDigit).takeLast(4) }.filter { a -> a.length >= 3 }.toSet()
     }
     suspend fun setDeveloperMode(v: Boolean) = edit { it[Keys.developer] = v }
+
+    suspend fun detectorRulesVersion(): Int = context.dataStore.data.first()[Keys.detectorVersion] ?: 1
+    suspend fun setDetectorRulesVersion(v: Int) = edit { it[Keys.detectorVersion] = v }
 
     suspend fun clear() = context.dataStore.edit { it.clear() }
 }

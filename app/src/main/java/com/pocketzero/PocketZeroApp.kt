@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.pocketzero.data.repositories.CategoryRepository
+import com.pocketzero.data.repositories.DataMaintenance
 import com.pocketzero.data.work.RetentionWorker
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import javax.inject.Inject
 class PocketZeroApp : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var categories: CategoryRepository
+    @Inject lateinit var maintenance: DataMaintenance
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -24,7 +26,10 @@ class PocketZeroApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        scope.launch { categories.seedDefaults() }
+        scope.launch {
+            categories.seedDefaults()
+            runCatching { maintenance.recheckCaptures() }
+        }
         RetentionWorker.schedule(this)
     }
 }

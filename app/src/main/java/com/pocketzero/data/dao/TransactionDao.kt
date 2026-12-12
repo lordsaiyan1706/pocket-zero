@@ -100,6 +100,9 @@ interface TransactionDao {
     @Query("DELETE FROM transactions")
     suspend fun deleteAll()
 
+    @Query("SELECT * FROM transactions WHERE isManuallyAdded = 0 AND originalNotificationText IS NOT NULL AND reviewStatus != 'SUGGESTED'")
+    suspend fun autoCapturesWithText(): List<TransactionEntity>
+
     @RawQuery(observedEntities = [TransactionEntity::class])
     fun pagingSource(query: SupportSQLiteQuery): PagingSource<Int, TransactionEntity>
 
