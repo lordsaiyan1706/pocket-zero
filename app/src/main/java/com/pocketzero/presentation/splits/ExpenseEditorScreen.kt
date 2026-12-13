@@ -108,6 +108,8 @@ fun ExpenseEditorScreen(
     var pickCategory by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var addPeople by remember { mutableStateOf(false) }
+    // True when the people sheet was opened from "Paid by": picking someone makes them the payer.
+    var addingPayer by remember { mutableStateOf(false) }
     var pickCurrency by remember { mutableStateOf(false) }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::attachReceipt) }
 
@@ -198,7 +200,7 @@ fun ExpenseEditorScreen(
                 }
                 PrimaryButton(if (s.editingId == null) "Add expense" else "Save changes", vm::save, Modifier.fillMaxWidth().padding(Spacing.screen).navigationBarsPadding(), enabled = s.canSave)
             }
-            Step.PAYER -> PayerStep(s, ::name, vm, done = { step = Step.MAIN })
+            Step.PAYER -> PayerStep(s, ::name, vm, addPerson = { addingPayer = true; addPeople = true }, done = { step = Step.MAIN })
             Step.SPLIT -> SplitStep(s, ::name, vm, sn.peopleById.mapValues { it.value.initials }, done = { step = Step.MAIN })
         }
     }
@@ -226,22 +228,26 @@ fun ExpenseEditorScreen(
     }
     if (addPeople) {
         var newPerson by remember { mutableStateOf(false) }
-        ModalBottomSheet(onDismissRequest = { addPeople = false }, containerColor = Pz.colors.surface) {
+        val close = { addPeople = false; addingPayer = false }
+        fun picked(id: String) {
+            if (addingPayer) { vm.addPayer(id); close() } else vm.addFriend(id)
+        }
+        ModalBottomSheet(onDismissRequest = close, containerColor = Pz.colors.surface) {
             Column(Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())) {
-                SectionLabel("Split with", Modifier.padding(horizontal = Spacing.screen))
+                SectionLabel(if (addingPayer) "Who paid?" else "Split with", Modifier.padding(horizontal = Spacing.screen))
                 SettingRow("New person", icon = "person_add", onClick = { newPerson = true })
                 sn.friends().forEach { f ->
-                    Row(Modifier.fillMaxWidth().clickable { vm.addFriend(f.id) }.padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable { picked(f.id) }.padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(f.initials, size = 32.dp)
                         Spacer(Modifier.width(12.dp))
                         Text(f.name, style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
                         if (f.id in s.people) AppIcon("check", size = 18.dp, color = Pz.colors.income)
                     }
                 }
-                PrimaryButton("Done", { addPeople = false }, Modifier.fillMaxWidth().padding(Spacing.screen))
+                PrimaryButton("Done", close, Modifier.fillMaxWidth().padding(Spacing.screen))
             }
         }
-        if (newPerson) PersonDialog("New person", { newPerson = false }) { n, ph, em -> splitsVm.addPerson(n, ph, em) { p -> vm.addFriend(p.id); newPerson = false } }
+        if (newPerson) PersonDialog("New person", { newPerson = false }) { n, ph, em -> splitsVm.addPerson(n, ph, em) { p -> newPerson = false; picked(p.id) } }
     }
     if (pickCurrency) {
         ModalBottomSheet(onDismissRequest = { pickCurrency = false }, containerColor = Pz.colors.surface) {
@@ -289,7 +295,7 @@ private fun SmallNumberField(value: String, onChange: (String) -> Unit, suffix: 
 }
 
 @Composable
-private fun PayerStep(s: EditorState, name: (String) -> String, vm: ExpenseEditorViewModel, done: () -> Unit) {
+private fun PayerStep(s: EditorState, name: (String) -> String, vm: ExpenseEditorViewModel, addPerson: () -> Unit, done: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Paid by", onBack = done)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -300,13 +306,16 @@ private fun PayerStep(s: EditorState, name: (String) -> String, vm: ExpenseEdito
                     else RadioButton(s.singlePayer == id, { vm.setSinglePayer(id) }, colors = RadioButtonDefaults.colors(selectedColor = Pz.colors.primary, unselectedColor = Pz.colors.tertiary))
                 }
             }
+            // Outside a group the payer may be someone not added yet (a friend paid and you're logging it).
+            if (s.groupId == null) SettingRow("Someone else paid", subtitle = "Add a friend who paid", icon = "person_add", onClick = addPerson)
             ThinDivider(Modifier.padding(vertical = Spacing.sm))
             if (s.singlePayer != null) SettingRow("Several people paid", icon = "people", onClick = vm::useMultiplePayers)
             else {
+                SettingRow("One person paid", icon = "person", onClick = vm::useSinglePayer)
                 val diff = s.amountMinor - s.payers.sumOf { it.amountMinor }
                 Text(
-                    if (diff == 0L) "Adds up to ${Formatters.money(s.amountMinor, s.currency)}" else if (diff > 0) "${Formatters.money(diff, s.currency)} left to assign" else "${Formatters.money(-diff, s.currency)} too much",
-                    style = Pz.type.bodySmall, color = if (diff == 0L) Pz.colors.income else Pz.colors.expense, modifier = Modifier.padding(horizontal = Spacing.screen),
+                    if (s.amountMinor <= 0) "Enter the expense amount first" else if (diff == 0L) "Adds up to ${Formatters.money(s.amountMinor, s.currency)}" else if (diff > 0) "${Formatters.money(diff, s.currency)} left to assign" else "${Formatters.money(-diff, s.currency)} too much",
+                    style = Pz.type.bodySmall, color = if (s.amountMinor <= 0) Pz.colors.secondary else if (diff == 0L) Pz.colors.income else Pz.colors.expense, modifier = Modifier.padding(horizontal = Spacing.screen),
                 )
             }
         }

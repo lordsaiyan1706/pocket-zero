@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PersonAddAlt
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SportsEsports
@@ -123,6 +124,7 @@ object AppIcons {
         "more" to Icons.Outlined.MoreHoriz,
         "share" to Icons.Outlined.Share,
         "person_add" to Icons.Outlined.PersonAddAlt,
+        "person" to Icons.Outlined.PersonOutline,
         "archive" to Icons.Outlined.Archive,
         "history" to Icons.Outlined.History,
         "split" to Icons.Outlined.CallSplit,

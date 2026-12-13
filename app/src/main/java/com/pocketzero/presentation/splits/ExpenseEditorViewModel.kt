@@ -181,6 +181,18 @@ class ExpenseEditorViewModel @Inject constructor(
     fun addFriend(id: String) = _state.update { s -> if (id in s.people) s else s.copy(people = s.people + id, participants = s.participants + id) }
 
     fun setSinglePayer(id: String) = _state.update { it.copy(singlePayer = id, payerAmounts = emptyMap()) }.also { refreshLinks() }
+    /** Adds a friend from "Paid by": they join the expense and become the payer (or get a row to fill in when several paid). */
+    fun addPayer(id: String) {
+        addFriend(id)
+        if (_state.value.singlePayer != null) setSinglePayer(id)
+    }
+
+    /** Back from "several people paid" to one payer: whoever was down for the most, else you. */
+    fun useSinglePayer() {
+        val s = _state.value
+        setSinglePayer(s.payers.maxByOrNull { it.amountMinor }?.personId ?: snapshot.me?.id ?: s.people.first())
+    }
+
     fun useMultiplePayers() = _state.update { s -> s.copy(singlePayer = null, payerAmounts = s.people.associateWith { id -> if (id == s.singlePayer) s.amountText else "" }) }
     fun setPayerAmount(id: String, t: String) = _state.update { it.copy(payerAmounts = it.payerAmounts + (id to t.filter { c -> c.isDigit() || c == '.' }.take(12))) }
 
