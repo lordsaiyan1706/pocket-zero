@@ -43,6 +43,12 @@ import com.pocketzero.presentation.components.ProgressLine
 import com.pocketzero.presentation.components.Wordmark
 import com.pocketzero.presentation.components.IconAction
 import com.pocketzero.presentation.components.MonoBar
+import com.pocketzero.presentation.components.ReceiptBar
+import com.pocketzero.presentation.components.ReceiptHeader
+import com.pocketzero.presentation.components.ReceiptLine
+import com.pocketzero.presentation.components.ReceiptRule
+import com.pocketzero.presentation.components.ThermalReceipt
+import androidx.compose.ui.graphics.graphicsLayer
 import com.pocketzero.presentation.components.PulseDot
 import com.pocketzero.presentation.components.SectionLabel
 import com.pocketzero.presentation.components.ThinDivider
@@ -202,6 +208,7 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
     }
 }
 
+/** Spending summary printed on thermal paper: a line and printed bar per category, then the total. */
 @Composable
 private fun Breakdown(ui: HomeUiState) {
     val cats = ui.month?.byCategory.orEmpty()
@@ -212,19 +219,20 @@ private fun Breakdown(ui: HomeUiState) {
         if (rest.isNotEmpty()) listOf("Everything else" to CategoryAmount("rest", rest.sumOf { it.amountMinor }, rest.sumOf { it.share.toDouble() }.toFloat())) else emptyList()
     val max = rows.maxOf { it.second.amountMinor }.toFloat().coerceAtLeast(1f)
     val settle = rememberSettle(rows.map { it.second.amountMinor })
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(top = Spacing.xl).animateContentSize()) {
+    // Lines print one after another as the receipt settles in.
+    fun reveal(i: Int) = (settle * (rows.size + 2) - i).coerceIn(0f, 1f)
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(top = Spacing.xl)) {
         SectionLabel("Where it went")
         Spacer(Modifier.height(Spacing.md))
-        rows.forEach { (name, c) ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, style = Pz.type.bodySmall, color = Pz.colors.primary, modifier = Modifier.weight(1f))
-                Text("${(c.share * 100).toInt()}%", style = Pz.type.label, color = Pz.colors.tertiary)
-                Spacer(Modifier.width(Spacing.md))
-                Text(Formatters.money(c.amountMinor, ui.currency, decimals = false), style = Pz.type.mono, color = Pz.colors.primary)
+        ThermalReceipt(Modifier.fillMaxWidth()) {
+            ReceiptHeader("Spend · " + Formatters.shortMonth(ui.today))
+            rows.forEachIndexed { i, (name, c) ->
+                ReceiptLine(name, Formatters.money(c.amountMinor, ui.currency, decimals = false), reveal = reveal(i))
+                Box(Modifier.graphicsLayer { alpha = reveal(i) }) { ReceiptBar(c.amountMinor / max * reveal(i)) }
+                Spacer(Modifier.height(4.dp))
             }
-            Spacer(Modifier.height(6.dp))
-            MonoBar(c.amountMinor / max * settle, height = 3.dp)
-            Spacer(Modifier.height(14.dp))
+            ReceiptRule()
+            ReceiptLine("Total", Formatters.money(ui.month?.spentMinor ?: 0, ui.currency), bold = true, reveal = reveal(rows.size))
         }
     }
 }

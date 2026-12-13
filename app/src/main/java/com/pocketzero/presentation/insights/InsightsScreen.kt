@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -275,8 +276,10 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
                     val h = (v.toFloat() / max * size.height * settle).coerceAtLeast(barW)
                     val top = size.height - h
                     // Past months: brushed graphite. The active month: bright metal, so it reads first.
-                    val fill = if (i == trend.lastIndex) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(on, on.copy(alpha = 0.78f), on), startX = left, endX = left + barW)
-                    else androidx.compose.ui.graphics.Brush.horizontalGradient(brushed, startX = left, endX = left + barW)
+                    // Cylindrical shading: dark edges, a highlight just left of centre, like turned metal.
+                    val stops = if (i == trend.lastIndex) listOf(Color(0xFF9E9E9E), Color.White, Color(0xFFE2E2E2), Color(0xFF8C8C8C))
+                    else listOf(brushed[0], brushed[1].copy(alpha = 1f).let { androidx.compose.ui.graphics.lerp(it, Color.White, 0.25f) }, brushed[3], brushed[2])
+                    val fill = androidx.compose.ui.graphics.Brush.horizontalGradient(stops, startX = left, endX = left + barW)
                     drawRoundRect(fill, Offset(left, top), androidx.compose.ui.geometry.Size(barW, h), radius)
                     drawLine(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f), Offset(left + 1.2f, top + barW / 2), Offset(left + 1.2f, size.height - barW / 2), 1f)
                 }

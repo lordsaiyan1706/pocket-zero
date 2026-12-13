@@ -67,7 +67,8 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             Modifier.width(segW).height(36.dp)
                 .graphicsLayer { translationX = segW.toPx() * pos }
                 .shadow(4.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White, Color(0xFFE4E4E4))), shape),
+                .background(SilverBrush, shape)
+                .border(0.75.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.18f))), shape),
         )
         Row(Modifier.fillMaxWidth().height(36.dp)) {
             options.forEachIndexed { i, label ->

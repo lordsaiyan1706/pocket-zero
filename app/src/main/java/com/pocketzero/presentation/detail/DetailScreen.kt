@@ -105,15 +105,13 @@ fun DetailScreen(
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item { Hero(tx, s, onCategory = { pickCategory = true }) }
+            item { PrintedSummary(tx) }
             if (tx.reviewStatus != ReviewStatus.CONFIRMED) item { ReviewBlock(tx, onApprove = viewModel::approve, onDelete = { confirmDelete = true }) }
             item {
                 Spacer(Modifier.height(Spacing.lg))
                 ThinDivider()
                 SettingRow("Type", value = typeLabel(tx.type), onClick = { pickType = true })
                 SettingRow("Category", value = CategoryVisuals.name(tx.categoryId, s.categories), onClick = { pickCategory = true })
-                SettingRow("Payment method", value = tx.paymentMethod.label)
-                tx.accountHint?.let { SettingRow("Account", value = "••$it") }
-                tx.reference?.let { SettingRow("Reference", value = it) }
                 SettingRow(
                     "Source",
                     subtitle = if (tx.isManual) "Added manually" else "Detected automatically · ${(tx.confidence * 100).toInt()}% confidence",
@@ -290,6 +288,30 @@ private fun Hero(tx: Transaction, s: DetailState, onCategory: () -> Unit) {
             CategoryVisuals.name(tx.categoryId, s.categories).uppercase() + "  ›",
             style = Pz.type.label, color = Pz.colors.primary, modifier = Modifier.clickable(onClick = onCategory).padding(vertical = 6.dp),
         )
+    }
+}
+
+/** The transaction printed as a thermal receipt: the facts that were captured, read-only. */
+@Composable
+internal fun PrintedSummary(tx: Transaction) {
+    val settle = com.pocketzero.presentation.components.rememberSettle(tx.id)
+    val lines = buildList {
+        add("Date" to Formatters.fullDate(tx.occurredAt))
+        if (tx.timeSource != TimeSource.PARSED_DATE_ONLY) add("Time" to Formatters.time(tx.occurredAt))
+        add("Paid via" to tx.paymentMethod.label)
+        tx.accountHint?.let { add("Account" to "XXXX $it") }
+        tx.reference?.let { add("Ref" to it) }
+        add("Source" to if (tx.isManual) "Added manually" else SourceRegistry.displayName(tx.sourcePackage))
+    }
+    fun reveal(i: Int) = (settle * (lines.size + 2) - i).coerceIn(0f, 1f)
+    com.pocketzero.presentation.components.ThermalReceipt(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.lg).fillMaxWidth()) {
+        com.pocketzero.presentation.components.ReceiptHeader(tx.title())
+        lines.forEachIndexed { i, (k, v) ->
+            com.pocketzero.presentation.components.ReceiptLine(k.uppercase(), v, reveal = reveal(i), labelColor = com.pocketzero.presentation.components.ReceiptInk.faint)
+        }
+        com.pocketzero.presentation.components.ReceiptRule()
+        val sign = when { tx.isNeutral() -> ""; tx.isMoneyIn() -> "+"; else -> "-" }
+        com.pocketzero.presentation.components.ReceiptLine("TOTAL", sign + Formatters.money(tx.amountMinor, tx.currency), bold = true, reveal = reveal(lines.size))
     }
 }
 

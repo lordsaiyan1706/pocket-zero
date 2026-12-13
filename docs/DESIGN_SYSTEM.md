@@ -29,6 +29,16 @@ for the reference's Playfair/Newsreader and Inter/Manrope without bundling font 
 - **BalancePill:** a balance in an inset pill.
 - **rememberSettle:** the shared 0-to-1 entrance for charts and gauges.
 
+## Physical elements from the asset board
+
+- **ThermalReceipt** (`components/Receipt.kt`): warm paper in both themes, a fixed procedural speckle, a darker
+  lower edge, a cut-edge highlight and a torn bottom. It holds printed content: `ReceiptHeader`, `ReceiptLine`
+  (monospace ink), `ReceiptRule` (dashed) and `ReceiptBar` (printed grey bar). Used for Home's spending summary and
+  the transaction detail summary. Lines print in sequence.
+- **CategoryChip:** a raised rounded square with an outline icon, the tactile category container.
+- **SilverBrush:** light brushed silver for selected chips and the segmented thumb.
+- **Cylindrical bars:** trend bars shaded like turned metal; the active month is bright.
+
 ## Surfaces (lit from above)
 
 | Level | Use | Treatment |

@@ -144,6 +144,13 @@ class ScreenRenderTest {
         }
     }
 
+    @Test fun detailReceipt() = capture("detail_receipt") {
+        Column {
+            ScreenHeader("Transaction")
+            com.pocketzero.presentation.detail.PrintedSummary(sample[1].copy(reference = "412345678901"))
+        }
+    }
+
     @Test fun settingsPanels() = capture("settings_panels") {
         Column {
             ScreenHeader("Settings")

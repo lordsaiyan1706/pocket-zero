@@ -175,6 +175,9 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     }
 }
 
+/** Light brushed silver for selected controls: fine horizontal banding with a bright centre. */
+val SilverBrush = Brush.horizontalGradient(listOf(Color(0xFFDCDCDC), Color(0xFFF4F4F4), Color(0xFFE2E2E2), Color(0xFFF7F7F7), Color(0xFFD8D8D8)))
+
 /** Selected chips are white keys; unselected sit as small raised pills. */
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -184,7 +187,8 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
             .tactileClickable(role = Role.Checkbox, onClick = onClick)
             .then(
                 if (selected) Modifier.shadow(3.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE4E4E4))), shape)
+                    .background(SilverBrush, shape)
+                    .border(0.75.dp, Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.18f))), shape)
                 else Modifier.pzSurface(Elevation.Raised, shape),
             )
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -375,9 +379,7 @@ fun TransactionRow(
             .padding(horizontal = pad, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(36.dp).pzSurface(Elevation.Inset, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-            AppIcon(CategoryVisuals.icon(tx.categoryId, categories), size = 17.dp, color = if (tx.reviewStatus == ReviewStatus.SUGGESTED) c.tertiary else c.primary)
-        }
+        CategoryChip(CategoryVisuals.icon(tx.categoryId, categories), tint = if (tx.reviewStatus == ReviewStatus.SUGGESTED) c.tertiary else c.primary)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
