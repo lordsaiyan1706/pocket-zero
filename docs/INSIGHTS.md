@@ -104,6 +104,46 @@ From individual spending transactions in the month (before refunds):
 - Tap a category to open Activity filtered to that category and month.
 - Tap a merchant for the merchant screen; tap an unusual payment to open it.
 
-## Not yet built (later phases)
+## Monthly recap
 
-Monthly recap and spending personality.
+Written on the phone from figures the sections above already calculate (`domain/insights/Recap.kt`). No AI service
+is called: the app has no internet access. An optional AI rewrite could be added later as an opt-in that sends only
+these aggregated figures, never transactions.
+
+- **Headline:** spent this month. It's compared with the previous month only when that month is fully recorded: the
+  same days for the current month ("so far … by this point in November"), the whole month for past months. Under 3% is
+  "about the same".
+- **Key observations** (up to four, most significant first). Each appears only when its figure exists:
+  - the largest category and its share (skipped when that category is already reported as above its average);
+  - the biggest category increase against its 3-month average;
+  - the five largest merchants' share, when 60%+ across 6+ merchants;
+  - savings kept, or how much more was spent than received;
+  - unusual payments;
+  - weekend vs weekday cost, when 30%+ apart;
+  - a recurring price rise this month;
+  - change in daily average, at 10%+, ranked low because it mostly restates the headline.
+- **One thing to review:** the only recommendation, chosen in this order:
+  1. a category ₹1,000+ above its average;
+  2. a subscription price rise;
+  3. spending above income;
+  4. small purchases at 20%+ of spending (10+ of them);
+  5. otherwise none ("Nothing stands out").
+- **Caching:** recaps are cached by a fingerprint of every input (totals, categories, comparisons, unusual payments,
+  merchants, behaviour, recurring payments). Any relevant change produces a new fingerprint and a fresh recap.
+
+## Spending personality (just for fun, can be hidden)
+
+Computed from the last three months (needs 30+ days and 20+ payments). Each label has a threshold; the one passed by
+the widest margin wins:
+
+| Label | Threshold |
+|---|---|
+| The Foodie | food & dining is 25%+ of spending |
+| The Weekend Spender | weekend days cost 1.5× weekdays or more |
+| The Online Shopper | shopping is 20%+ of spending, over 6+ payments |
+| The Frequent Transactor | 3+ payments a day |
+| The Planner | 50%+ recurring and monthly totals vary under 15% |
+| The Minimalist | under 0.7 payments a day |
+| The All-Rounder | none of the above |
+
+The card shows the deciding figure and says it isn't a financial assessment.

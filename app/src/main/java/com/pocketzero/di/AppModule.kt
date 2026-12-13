@@ -37,6 +37,8 @@ object EngineModule {
     @Provides @Singleton fun insights(zone: ZoneId) = InsightsCalculator(zone)
     @Provides @Singleton fun analytics(zone: ZoneId) = com.pocketzero.domain.insights.SpendingAnalytics(zone)
     @Provides @Singleton fun intelligence(zone: ZoneId) = com.pocketzero.domain.insights.Intelligence(zone)
+    @Provides @Singleton fun recap() = com.pocketzero.domain.insights.RecapGenerator { m, c -> com.pocketzero.utils.Formatters.money(m, c, decimals = false) }
+    @Provides @Singleton fun personality(zone: ZoneId) = com.pocketzero.domain.insights.PersonalityClassifier(zone)
     @Provides @Singleton fun recurring(zone: ZoneId) = RecurringDetector(zone)
 
     @Provides @Singleton

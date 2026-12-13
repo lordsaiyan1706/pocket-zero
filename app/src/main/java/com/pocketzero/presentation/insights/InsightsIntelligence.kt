@@ -49,6 +49,7 @@ import com.pocketzero.presentation.components.ToggleRow
 import com.pocketzero.presentation.settings.AmountDialog
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.presentation.theme.pzSurface
 import com.pocketzero.utils.Formatters
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -66,6 +67,7 @@ data class InsightsActions(
     val restoreRecurring: () -> Unit = {},
     val setEssential: (Set<String>) -> Unit = {},
     val setSavings: (Long?) -> Unit = {},
+    val setShowPersonality: (Boolean) -> Unit = {},
 )
 
 private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
@@ -363,4 +365,71 @@ private fun confidence(c: ConfidenceLevel) = when (c) {
     ConfidenceLevel.HIGH -> "strong match"
     ConfidenceLevel.MEDIUM -> "likely"
     ConfidenceLevel.LOW -> "possible"
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// 9. Monthly recap and spending personality
+// ---------------------------------------------------------------------------------------------------------------
+
+@Composable
+internal fun RecapSection(s: InsightsState, actions: InsightsActions) {
+    val r = s.recap ?: return
+    val c = Pz.colors
+    InsightsPanel("Monthly recap") {
+        Text(
+            (if (r.partial) "${r.month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)} so far" else Formatters.monthTitle(r.month.atDay(1)) + " recap").uppercase(Locale.ENGLISH),
+            style = Pz.type.label, color = c.tertiary,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(r.headline, style = Pz.type.title, color = c.primary)
+        if (r.observations.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.md))
+            SectionLabel("Key observations")
+            Spacer(Modifier.height(4.dp))
+            r.observations.forEach { o ->
+                Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+                    Text("•", style = Pz.type.body, color = c.tertiary)
+                    Spacer(Modifier.width(Spacing.sm))
+                    Text(o, style = Pz.type.body, color = c.primary)
+                }
+            }
+        }
+        r.suggestion?.let { sg ->
+            Spacer(Modifier.height(Spacing.md))
+            Column(Modifier.fillMaxWidth().pzSurface(com.pocketzero.presentation.theme.Elevation.Inset, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).padding(12.dp)) {
+                Text("ONE THING TO REVIEW", style = Pz.type.label, color = c.accent)
+                Spacer(Modifier.height(4.dp))
+                Text(sg, style = Pz.type.body, color = c.primary)
+            }
+        }
+        if (r.suggestion == null && r.observations.isNotEmpty()) {
+            Text("Nothing stands out to review this month.", style = Pz.type.bodySmall, color = c.secondary, modifier = Modifier.padding(top = Spacing.sm))
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        Text(
+            "Written on this phone from ${r.transactionCount} ${if (r.transactionCount == 1) "payment" else "payments"}. Observations are figures from your data" +
+                if (r.suggestion != null) "; the suggestion is an idea, not financial advice." else ".",
+            style = Pz.type.bodySmall, color = c.tertiary,
+        )
+
+        Spacer(Modifier.height(Spacing.md)); ThinDivider(); Spacer(Modifier.height(Spacing.md))
+        if (!s.showPersonality) {
+            Text("Show my spending personality", style = Pz.type.bodySmall, color = c.primary, modifier = Modifier.clickable { actions.setShowPersonality(true) }.padding(vertical = 4.dp))
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("Your spending personality", Modifier.weight(1f))
+                Text("JUST FOR FUN", style = Pz.type.label, color = c.tertiary)
+            }
+            Spacer(Modifier.height(6.dp))
+            val p = s.personality
+            if (p == null) {
+                Text("Needs about a month and 20 payments to pick one.", style = Pz.type.bodySmall, color = c.secondary)
+            } else {
+                Text(p.personality.title, style = Pz.type.display, color = c.primary)
+                Text(p.reason, style = Pz.type.body, color = c.secondary)
+                Text("Based on the last ${if (p.windowDays >= 84) "3 months" else "${p.windowDays} days"}. A playful label, not a financial assessment.", style = Pz.type.bodySmall, color = c.tertiary, modifier = Modifier.padding(top = 4.dp))
+            }
+            Text("Hide", style = Pz.type.bodySmall, color = c.secondary, modifier = Modifier.clickable { actions.setShowPersonality(false) }.padding(vertical = 6.dp))
+        }
+    }
 }

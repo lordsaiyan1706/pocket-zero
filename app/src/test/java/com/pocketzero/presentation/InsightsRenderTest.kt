@@ -137,6 +137,37 @@ class InsightsRenderTest {
         }
     }
 
+    private fun recapFor(month: YearMonth, s: InsightsState): com.pocketzero.domain.insights.Recap {
+        val today = LocalDate.of(2026, 12, 18)
+        val rules = SpendingRules("INR", true)
+        val calc = InsightsCalculator(zone); val analytics = SpendingAnalytics(zone); val intel = com.pocketzero.domain.insights.Intelligence(zone)
+        val current = YearMonth.from(today) == month
+        val summary = calc.month(allTxs, month, today, rules)
+        val recurring = RecurringDetector(zone).detect(allTxs)
+        return com.pocketzero.domain.insights.RecapGenerator { m, c -> com.pocketzero.utils.Formatters.money(m, c, decimals = false) }.recap(
+            com.pocketzero.domain.insights.RecapInputs(
+                month, today, "INR", summary, if (current) calc.previousMonthToDate(allTxs, today, rules) else calc.month(allTxs, month.minusMonths(1), today, rules),
+                analytics.historyMonths(allTxs, month, 1).isNotEmpty(), analytics.categoryChanges(allTxs, month, today, rules),
+                analytics.anomalies(allTxs, month, rules, recurring).anomalies, intel.merchants(allTxs, month, today, rules),
+                analytics.behaviour(allTxs, month, today, rules, 200_00), intel.recurring(recurring, allTxs, today, emptySet()),
+                s.categories.mapValues { it.value.name },
+            ),
+        )
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1700dp-xhdpi") fun recap() {
+        val s = state()
+        val personality = com.pocketzero.domain.insights.PersonalityClassifier(zone).classify(allTxs, LocalDate.of(2026, 12, 18), SpendingRules("INR", true), RecurringDetector(zone).detect(allTxs))
+        val nov = s.copy(recap = recapFor(YearMonth.of(2026, 11), s), personality = personality)
+        val dec = s.copy(recap = recapFor(YearMonth.of(2026, 12), s), showPersonality = false)
+        capture("insights_recap") {
+            Column {
+                com.pocketzero.presentation.insights.RecapSection(nov, com.pocketzero.presentation.insights.InsightsActions())
+                com.pocketzero.presentation.insights.RecapSection(dec, com.pocketzero.presentation.insights.InsightsActions())
+            }
+        }
+    }
+
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun merchant() {
         val s = state()
         val today = LocalDate.of(2026, 12, 18)

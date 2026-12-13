@@ -58,6 +58,10 @@ data class InsightsState(
     val health: com.pocketzero.domain.insights.FinancialHealth? = null,
     val essentialCategories: Set<String> = com.pocketzero.domain.insights.EssentialCategories.DEFAULT,
     val dismissedRecurringCount: Int = 0,
+    val recap: com.pocketzero.domain.insights.Recap? = null,
+    /** Null when hidden or when there isn't enough data. */
+    val personality: com.pocketzero.domain.insights.PersonalityResult? = null,
+    val showPersonality: Boolean = true,
 )
 
 @HiltViewModel
@@ -69,6 +73,8 @@ class InsightsViewModel @Inject constructor(
     private val recurringDetector: RecurringDetector,
     private val analytics: SpendingAnalytics,
     private val intelligence: com.pocketzero.domain.insights.Intelligence,
+    private val recapGenerator: com.pocketzero.domain.insights.RecapGenerator,
+    private val personalityClassifier: com.pocketzero.domain.insights.PersonalityClassifier,
     splits: com.pocketzero.data.repositories.SplitsRepository,
 ) : ViewModel() {
     private val splitsSnapshot = splits.snapshot
@@ -90,6 +96,7 @@ class InsightsViewModel @Inject constructor(
         if (item.confirmed) item.pattern.transactionIds.forEach { transactions.setRecurring(it, false) }
     }
 
+    fun setShowPersonality(v: Boolean) = viewModelScope.launch { settings.setShowPersonality(v) }
     fun restoreDismissedRecurring() = viewModelScope.launch { settings.restoreDismissedRecurring() }
     fun setEssentialCategories(ids: Set<String>) = viewModelScope.launch { settings.setEssentialCategories(ids) }
     fun setSavingsBalance(minor: Long?) = viewModelScope.launch { settings.setSavingsBalance(minor) }
@@ -115,6 +122,9 @@ class InsightsViewModel @Inject constructor(
         val forecast = if (isCurrent) analytics.forecast(txs, today, rules, recurring) else null
         val pace = if (isCurrent) analytics.pace(txs, today, rules) else null
         val categoryChanges = analytics.categoryChanges(txs, month, today, rules)
+        val anomalies = analytics.anomalies(txs, month, rules, recurring)
+        val behaviour = analytics.behaviour(txs, month, today, rules, s.smallPurchaseMinor)
+        val merchants = intelligence.merchants(txs, month, today, rules)
         val monthStart = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
         InsightsState(
             loading = false,
@@ -138,15 +148,25 @@ class InsightsViewModel @Inject constructor(
             overview = analytics.overview(summary, month, today, s.monthlyBudgetMinor, forecast),
             forecast = forecast,
             pace = pace,
-            anomalies = analytics.anomalies(txs, month, rules, recurring),
+            anomalies = anomalies,
             categoryChanges = categoryChanges,
-            behaviour = analytics.behaviour(txs, month, today, rules, s.smallPurchaseMinor),
+            behaviour = behaviour,
             smallThresholdMinor = s.smallPurchaseMinor,
-            merchants = intelligence.merchants(txs, month, today, rules),
+            merchants = merchants,
             recurringInsights = recurringInsights,
             health = intelligence.health(txs, month, today, rules, summary, recurringInsights, essential, s.savingsBalanceMinor),
             essentialCategories = essential,
             dismissedRecurringCount = s.dismissedRecurring.size,
+            recap = recapGenerator.recap(
+                com.pocketzero.domain.insights.RecapInputs(
+                    month = month, today = today, currency = s.currency, summary = summary, previous = previous,
+                    previousCovered = analytics.historyMonths(txs, month, 1).isNotEmpty(), categoryChanges = categoryChanges,
+                    anomalies = anomalies.anomalies, merchants = merchants, behaviour = behaviour, recurring = recurringInsights,
+                    categoryNames = catMap.mapValues { it.value.name },
+                ),
+            ),
+            personality = if (s.showPersonality) personalityClassifier.classify(txs, today, rules, recurring) else null,
+            showPersonality = s.showPersonality,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }

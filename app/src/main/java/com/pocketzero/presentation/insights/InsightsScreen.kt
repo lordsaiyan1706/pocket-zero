@@ -65,6 +65,7 @@ fun InsightsScreen(
             smallThreshold = { viewModel.setSmallThreshold(it) }, confirmRecurring = { viewModel.confirmRecurring(it) },
             dismissRecurring = { viewModel.dismissRecurring(it) }, restoreRecurring = viewModel::restoreDismissedRecurring,
             setEssential = { viewModel.setEssentialCategories(it) }, setSavings = { viewModel.setSavingsBalance(it) },
+            setShowPersonality = { viewModel.setShowPersonality(it) },
         )
     }
     InsightsContent(s, viewModel::previousMonth, viewModel::nextMonth, actions)
@@ -197,6 +198,8 @@ fun InsightsContent(
             }
             // 8. Recurring payments.
             item { RecurringSection(s, actions) }
+            // 9. Monthly recap and spending personality.
+            item { RecapSection(s, actions) }
             item { Spacer(Modifier.height(120.dp)) }
         }
     }

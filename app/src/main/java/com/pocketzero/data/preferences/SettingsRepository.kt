@@ -55,6 +55,8 @@ data class AppSettings(
     val essentialCategories: Set<String>? = null,
     /** Savings the user entered for the emergency-fund estimate; Pocket Zero never reads bank balances. */
     val savingsBalanceMinor: Long? = null,
+    /** Insights: show the playful "spending personality" card. */
+    val showPersonality: Boolean = true,
     /** Developer option: show "Import bank statement" in Your data. */
     val statementImport: Boolean = false,
     /** The first-launch identity animation has played (it never plays again). */
@@ -101,6 +103,7 @@ class SettingsRepository @Inject constructor(
         val dismissedRecurring = stringSetPreferencesKey("dismissed_recurring")
         val essential = stringSetPreferencesKey("essential_categories")
         val savingsBalance = longPreferencesKey("savings_balance_minor")
+        val showPersonality = booleanPreferencesKey("show_personality")
         val detectorVersion = intPreferencesKey("detector_rules_version")
         val bootSeen = booleanPreferencesKey("boot_animation_seen")
     }
@@ -134,6 +137,7 @@ class SettingsRepository @Inject constructor(
                 dismissedRecurring = p[Keys.dismissedRecurring] ?: d.dismissedRecurring,
                 essentialCategories = p[Keys.essential],
                 savingsBalanceMinor = p[Keys.savingsBalance],
+                showPersonality = p[Keys.showPersonality] ?: d.showPersonality,
                 bootAnimationSeen = p[Keys.bootSeen] ?: d.bootAnimationSeen,
             )
         }
@@ -185,6 +189,7 @@ class SettingsRepository @Inject constructor(
     suspend fun dismissRecurring(key: String) = edit { it[Keys.dismissedRecurring] = (it[Keys.dismissedRecurring] ?: emptySet()) + key }
     suspend fun restoreDismissedRecurring() = edit { it.remove(Keys.dismissedRecurring) }
     suspend fun setEssentialCategories(ids: Set<String>) = edit { it[Keys.essential] = ids }
+    suspend fun setShowPersonality(v: Boolean) = edit { it[Keys.showPersonality] = v }
     suspend fun setSavingsBalance(minor: Long?) = edit { if (minor == null || minor < 0) it.remove(Keys.savingsBalance) else it[Keys.savingsBalance] = minor }
     suspend fun setBootAnimationSeen() = edit { it[Keys.bootSeen] = true }
 
