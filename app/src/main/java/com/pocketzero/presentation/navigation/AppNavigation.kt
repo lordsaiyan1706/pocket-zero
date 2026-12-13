@@ -254,6 +254,9 @@ fun MainNavigation() {
             composable(Routes.settings(SettingsDestination.IDENTITY)) { IdentityScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
             composable(Routes.settings(SettingsDestination.PRIVACY)) { PrivacyScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
             composable(Routes.settings(SettingsDestination.SIMULATOR)) { SimulatorScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
+            composable(Routes.settings(SettingsDestination.STATEMENT_IMPORT)) {
+                com.pocketzero.presentation.settings.StatementImportScreen(hiltViewModel(), onBack = { nav.popBackStack() })
+            }
         }
     }
     if (adding) EntrySheet(editId = null, onDismiss = { adding = false })

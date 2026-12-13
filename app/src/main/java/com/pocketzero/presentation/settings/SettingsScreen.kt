@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR }
+enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT }
 
 fun approvalLabel(m: ApprovalMode) = when (m) {
     ApprovalMode.STRICT -> "Careful"
@@ -110,6 +110,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
                 SettingRow("Export backup", icon = "download", subtitle = "Optionally encrypted with a password", onClick = { dialog = "export" })
                 SettingRow("Export CSV", icon = "download", subtitle = "For spreadsheets. Not encrypted.", onClick = { exportCsv.launch("pocketzero-$stamp.csv") })
                 SettingRow("Import or restore", icon = "upload", onClick = { importLauncher.launch(arrayOf("*/*")) })
+                if (s.statementImport && (s.developerMode || BuildConfig.DEBUG)) {
+                    SettingRow("Import bank statement", icon = "upload", subtitle = "CSV or Excel from net banking", onClick = { onNavigate(SettingsDestination.STATEMENT_IMPORT) })
+                }
                 SettingRow("Delete all local data", icon = "trash", onClick = { dialog = "delete" })
             }
             SettingsPanel("Privacy") {
@@ -124,6 +127,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
                 SettingRow("Version", value = BuildConfig.VERSION_NAME, onClick = viewModel::tapVersion)
                 if (s.developerMode || BuildConfig.DEBUG) {
                     SettingRow("Notification simulator", icon = "flask", subtitle = "Developer tool. Test formats without paying.", onClick = { onNavigate(SettingsDestination.SIMULATOR) })
+                    ToggleRow(
+                        "Bank statement import", s.statementImport, viewModel::setStatementImport, icon = "upload",
+                        subtitle = "Developer option. Adds \"Import bank statement\" under Your data.",
+                    )
                     if (s.developerMode) SettingRow("Hide developer tools", onClick = viewModel::disableDeveloper)
             }
             }

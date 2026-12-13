@@ -114,7 +114,11 @@ fun DetailScreen(
                 SettingRow("Category", value = CategoryVisuals.name(tx.categoryId, s.categories), onClick = { pickCategory = true })
                 SettingRow(
                     "Source",
-                    subtitle = if (tx.isManual) "Added manually" else "Detected automatically · ${(tx.confidence * 100).toInt()}% confidence",
+                    subtitle = when {
+                        tx.isManual -> "Added manually"
+                        tx.sourceType == com.pocketzero.domain.models.SourceType.STATEMENT -> "Imported from a bank statement"
+                        else -> "Detected automatically · ${(tx.confidence * 100).toInt()}% confidence"
+                    },
                     value = if (tx.isManual) "Manual" else SourceRegistry.displayName(tx.sourcePackage) + (tx.sourceSender?.let { " · $it" } ?: ""),
                 )
                 ToggleRow("Recurring", tx.isRecurring, viewModel::setRecurring, subtitle = "Subscriptions, rent, bills")

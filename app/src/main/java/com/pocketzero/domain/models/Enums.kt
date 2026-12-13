@@ -62,6 +62,8 @@ enum class SourceType {
     SIMULATOR,
     /** Your share of a group expense someone else paid (no personal transaction exists). */
     SHARED,
+    /** Imported from a bank statement file. */
+    STATEMENT,
     UNKNOWN;
 
     val label: String
@@ -75,6 +77,7 @@ enum class SourceType {
             MANUAL -> "Manual"
             SIMULATOR -> "Simulator"
             SHARED -> "Shared"
+            STATEMENT -> "Bank statement"
             UNKNOWN -> "Unknown app"
         }
 }

@@ -88,6 +88,8 @@ class SettingsViewModel @Inject constructor(
 
     fun disableDeveloper() = launch { repo.setDeveloperMode(false) }
 
+    fun setStatementImport(v: Boolean) = launch { repo.setStatementImport(v) }
+
     fun export(uri: Uri, password: String?, csv: Boolean) = launch {
         runCatching {
             val bytes = if (csv) backup.exportCsv() else backup.exportJson(password?.takeIf { it.isNotEmpty() }?.toCharArray())

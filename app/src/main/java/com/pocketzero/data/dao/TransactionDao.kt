@@ -19,6 +19,16 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(entity: TransactionEntity)
 
+    /** Inserts rows whose id isn't taken yet; returns -1 for each one skipped. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNew(entities: List<TransactionEntity>): List<Long>
+
+    @Query("SELECT * FROM transactions WHERE transactionTime BETWEEN :from AND :to")
+    suspend fun between(from: Long, to: Long): List<TransactionEntity>
+
+    @Query("SELECT id FROM transactions WHERE id IN (:ids)")
+    suspend fun existingIds(ids: List<String>): List<String>
+
     @Upsert
     suspend fun upsertAll(entities: List<TransactionEntity>)
 
@@ -73,13 +83,13 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE transactionType = 'EXPENSE' AND transactionTime BETWEEN :from AND :to ORDER BY transactionTime DESC")
     suspend fun expensesBetween(from: Long, to: Long): List<TransactionEntity>
 
-    @Query("SELECT COUNT(*) FROM transactions WHERE isManuallyAdded = 0 AND createdAt >= :from")
+    @Query("SELECT COUNT(*) FROM transactions WHERE isManuallyAdded = 0 AND sourceType != 'STATEMENT' AND createdAt >= :from")
     fun observeAutoCapturedSince(from: Long): Flow<Int>
 
-    @Query("SELECT MAX(createdAt) FROM transactions WHERE isManuallyAdded = 0")
+    @Query("SELECT MAX(createdAt) FROM transactions WHERE isManuallyAdded = 0 AND sourceType != 'STATEMENT'")
     fun observeLastAutoCapture(): Flow<Long?>
 
-    @Query("SELECT sourcePackage, COUNT(*) AS count FROM transactions WHERE isManuallyAdded = 0 GROUP BY sourcePackage")
+    @Query("SELECT sourcePackage, COUNT(*) AS count FROM transactions WHERE isManuallyAdded = 0 AND sourceType != 'STATEMENT' GROUP BY sourcePackage")
     fun observeSourceCounts(): Flow<List<SourceCount>>
 
     @Query("SELECT DISTINCT merchant FROM transactions WHERE merchant IS NOT NULL AND merchant LIKE :prefix || '%' ORDER BY transactionTime DESC LIMIT 6")

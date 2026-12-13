@@ -43,10 +43,15 @@ object SourceRegistry {
     val defaultEnabled: Set<String> = known.map { it.packageName }.toSet()
 
     const val SIMULATOR_PACKAGE = "pocketzero.simulator"
+    /** Source of transactions imported from a bank statement file. */
+    const val STATEMENT_PACKAGE = "pocketzero.statement"
 
     fun identify(packageName: String): SourceApp = byPackage[packageName]
-        ?: if (packageName == SIMULATOR_PACKAGE) SourceApp(packageName, "Simulator", SourceType.SIMULATOR)
-        else SourceApp(packageName, packageName, SourceType.UNKNOWN)
+        ?: when (packageName) {
+            SIMULATOR_PACKAGE -> SourceApp(packageName, "Simulator", SourceType.SIMULATOR)
+            STATEMENT_PACKAGE -> SourceApp(packageName, "Bank statement", SourceType.STATEMENT)
+            else -> SourceApp(packageName, packageName, SourceType.UNKNOWN)
+        }
 
     fun isKnown(packageName: String) = byPackage.containsKey(packageName)
 

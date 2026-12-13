@@ -47,6 +47,8 @@ data class AppSettings(
     val selfVpas: Set<String> = emptySet(),
     val selfAccounts: Set<String> = emptySet(),
     val developerMode: Boolean = false,
+    /** Developer option: show "Import bank statement" in Your data. */
+    val statementImport: Boolean = false,
     /** The first-launch identity animation has played (it never plays again). */
     val bootAnimationSeen: Boolean = false,
 ) {
@@ -86,6 +88,7 @@ class SettingsRepository @Inject constructor(
         val selfVpas = stringSetPreferencesKey("self_vpas")
         val selfAccounts = stringSetPreferencesKey("self_accounts")
         val developer = booleanPreferencesKey("developer_mode")
+        val statementImport = booleanPreferencesKey("statement_import")
         val detectorVersion = intPreferencesKey("detector_rules_version")
         val bootSeen = booleanPreferencesKey("boot_animation_seen")
     }
@@ -114,6 +117,7 @@ class SettingsRepository @Inject constructor(
                 selfVpas = p[Keys.selfVpas] ?: d.selfVpas,
                 selfAccounts = p[Keys.selfAccounts] ?: d.selfAccounts,
                 developerMode = p[Keys.developer] ?: d.developerMode,
+                statementImport = p[Keys.statementImport] ?: d.statementImport,
                 bootAnimationSeen = p[Keys.bootSeen] ?: d.bootAnimationSeen,
             )
         }
@@ -160,6 +164,7 @@ class SettingsRepository @Inject constructor(
         it[Keys.selfAccounts] = accounts.map { a -> a.filter(Char::isDigit).takeLast(4) }.filter { a -> a.length >= 3 }.toSet()
     }
     suspend fun setDeveloperMode(v: Boolean) = edit { it[Keys.developer] = v }
+    suspend fun setStatementImport(v: Boolean) = edit { it[Keys.statementImport] = v }
     suspend fun setBootAnimationSeen() = edit { it[Keys.bootSeen] = true }
 
     suspend fun detectorRulesVersion(): Int = context.dataStore.data.first()[Keys.detectorVersion] ?: 1
