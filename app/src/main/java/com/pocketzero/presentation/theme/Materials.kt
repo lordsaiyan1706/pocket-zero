@@ -65,7 +65,7 @@ val DarkMaterials = PzMaterials(
     raisedBottom = Color(0xFF0C0C0C),
     floatingTop = Color(0xFF1A1A1A),
     floatingBottom = Color(0xFF0E0E0E),
-    inset = Color(0xFF070707),
+    inset = Color(0xFF080808),
     edgeLight = Color.White.copy(alpha = 0.09f),
     edgeShade = Color.Black.copy(alpha = 0.6f),
     smoked = Color.White.copy(alpha = 0.035f),

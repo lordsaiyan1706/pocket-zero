@@ -32,6 +32,7 @@ import com.pocketzero.notification.NotificationAccess
 import com.pocketzero.presentation.components.ScreenHeader
 import com.pocketzero.presentation.components.SectionLabel
 import com.pocketzero.presentation.components.SettingRow
+import com.pocketzero.presentation.components.SettingsPanel
 import com.pocketzero.presentation.components.ThinDivider
 import com.pocketzero.presentation.components.ToggleRow
 import com.pocketzero.presentation.theme.Pz
@@ -81,49 +82,50 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Settings")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Group("Automation")
-            SettingRow(
-                "Notification access", icon = "bell",
-                subtitle = if (access) "Granted. Pocket Zero can read payment notifications." else "Off. Automatic capture can't work.",
-                value = if (access) "ON" else "OFF",
-                onClick = { runCatching { context.startActivity(NotificationAccess.settingsIntent(context)) }.onFailure { context.startActivity(NotificationAccess.fallbackSettingsIntent()) } },
-            )
-            ToggleRow("Automatic capture", s.automationEnabled, viewModel::setAutomation, subtitle = "Record payments from notifications", icon = "spark", enabled = access)
-            SettingRow("Status and test", icon = "flask", subtitle = "Check detection works end to end", onClick = { onNavigate(SettingsDestination.AUTOMATION) })
-            SettingRow("Notification sources", icon = "activity", value = "${s.enabledSources.size}", onClick = { onNavigate(SettingsDestination.SOURCES) })
-            SettingRow("Duplicate detection", icon = "link", subtitle = "History and items to review", onClick = { onNavigate(SettingsDestination.DUPLICATES) })
-
-            Group("Processing")
-            ToggleRow("Automatic categories", s.autoCategorize, viewModel::setAutoCategorize, subtitle = "Uses merchant names, offline")
-            SettingRow("Automatic approval", value = approvalLabel(s.approvalMode), onClick = { dialog = "approval" })
-            SettingRow("Duplicate time window", value = "${s.duplicateWindowMinutes} min", onClick = { dialog = "window" })
-            ToggleRow("Count cash withdrawals as spending", s.countCashAsSpending, viewModel::setCountCash)
-            SettingRow("Your accounts and learned rules", subtitle = "Recognise self-transfers; manage category rules", onClick = { onNavigate(SettingsDestination.IDENTITY) })
-
-            Group("Money")
-            SettingRow("Currency", value = s.currency, onClick = { dialog = "currency" })
-            SettingRow("Monthly budget", value = s.monthlyBudgetMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "budget" })
-            SettingRow("Starting balance", value = s.startingBalanceMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "balance" })
-
-            Group("Your data")
-            SettingRow("Export backup", icon = "download", subtitle = "Optionally encrypted with a password", onClick = { dialog = "export" })
-            SettingRow("Export CSV", icon = "download", subtitle = "For spreadsheets. Not encrypted.", onClick = { exportCsv.launch("pocketzero-$stamp.csv") })
-            SettingRow("Import or restore", icon = "upload", onClick = { importLauncher.launch(arrayOf("*/*")) })
-            SettingRow("Delete all local data", icon = "trash", onClick = { dialog = "delete" })
-
-            Group("Privacy")
-            ToggleRow(
-                "App lock", s.biometricLock, viewModel::setBiometric, icon = "lock",
-                subtitle = if (viewModel.biometricAvailable) "Fingerprint, face or screen lock" else "Set up a screen lock on your device first",
-                enabled = viewModel.biometricAvailable || s.biometricLock,
-            )
-            SettingRow("Privacy and retention", icon = "shield", subtitle = "What is stored and for how long", onClick = { onNavigate(SettingsDestination.PRIVACY) })
-
-            Group("About")
-            SettingRow("Version", value = BuildConfig.VERSION_NAME, onClick = viewModel::tapVersion)
-            if (s.developerMode || BuildConfig.DEBUG) {
-                SettingRow("Notification simulator", icon = "flask", subtitle = "Developer tool. Test formats without paying.", onClick = { onNavigate(SettingsDestination.SIMULATOR) })
-                if (s.developerMode) SettingRow("Hide developer tools", onClick = viewModel::disableDeveloper)
+            SettingsPanel("Automation") {
+                SettingRow(
+                    "Notification access", icon = "bell",
+                    subtitle = if (access) "Granted. Pocket Zero can read payment notifications." else "Off. Automatic capture can't work.",
+                    value = if (access) "ON" else "OFF",
+                    onClick = { runCatching { context.startActivity(NotificationAccess.settingsIntent(context)) }.onFailure { context.startActivity(NotificationAccess.fallbackSettingsIntent()) } },
+                )
+                ToggleRow("Automatic capture", s.automationEnabled, viewModel::setAutomation, subtitle = "Record payments from notifications", icon = "spark", enabled = access)
+                SettingRow("Status and test", icon = "flask", subtitle = "Check detection works end to end", onClick = { onNavigate(SettingsDestination.AUTOMATION) })
+                SettingRow("Notification sources", icon = "activity", value = "${s.enabledSources.size}", onClick = { onNavigate(SettingsDestination.SOURCES) })
+                SettingRow("Duplicate detection", icon = "link", subtitle = "History and items to review", onClick = { onNavigate(SettingsDestination.DUPLICATES) })
+            }
+            SettingsPanel("Processing") {
+                ToggleRow("Automatic categories", s.autoCategorize, viewModel::setAutoCategorize, subtitle = "Uses merchant names, offline")
+                SettingRow("Automatic approval", value = approvalLabel(s.approvalMode), onClick = { dialog = "approval" })
+                SettingRow("Duplicate time window", value = "${s.duplicateWindowMinutes} min", onClick = { dialog = "window" })
+                ToggleRow("Count cash withdrawals as spending", s.countCashAsSpending, viewModel::setCountCash)
+                SettingRow("Your accounts and learned rules", subtitle = "Recognise self-transfers; manage category rules", onClick = { onNavigate(SettingsDestination.IDENTITY) })
+            }
+            SettingsPanel("Money") {
+                SettingRow("Currency", value = s.currency, onClick = { dialog = "currency" })
+                SettingRow("Monthly budget", value = s.monthlyBudgetMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "budget" })
+                SettingRow("Starting balance", value = s.startingBalanceMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "balance" })
+            }
+            SettingsPanel("Your data") {
+                SettingRow("Export backup", icon = "download", subtitle = "Optionally encrypted with a password", onClick = { dialog = "export" })
+                SettingRow("Export CSV", icon = "download", subtitle = "For spreadsheets. Not encrypted.", onClick = { exportCsv.launch("pocketzero-$stamp.csv") })
+                SettingRow("Import or restore", icon = "upload", onClick = { importLauncher.launch(arrayOf("*/*")) })
+                SettingRow("Delete all local data", icon = "trash", onClick = { dialog = "delete" })
+            }
+            SettingsPanel("Privacy") {
+                ToggleRow(
+                    "App lock", s.biometricLock, viewModel::setBiometric, icon = "lock",
+                    subtitle = if (viewModel.biometricAvailable) "Fingerprint, face or screen lock" else "Set up a screen lock on your device first",
+                    enabled = viewModel.biometricAvailable || s.biometricLock,
+                )
+                SettingRow("Privacy and retention", icon = "shield", subtitle = "What is stored and for how long", onClick = { onNavigate(SettingsDestination.PRIVACY) })
+            }
+            SettingsPanel("About") {
+                SettingRow("Version", value = BuildConfig.VERSION_NAME, onClick = viewModel::tapVersion)
+                if (s.developerMode || BuildConfig.DEBUG) {
+                    SettingRow("Notification simulator", icon = "flask", subtitle = "Developer tool. Test formats without paying.", onClick = { onNavigate(SettingsDestination.SIMULATOR) })
+                    if (s.developerMode) SettingRow("Hide developer tools", onClick = viewModel::disableDeveloper)
+            }
             }
             Spacer(Modifier.height(120.dp))
         }
@@ -178,9 +180,4 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
     }
 }
 
-@Composable
-private fun Group(title: String) {
-    Spacer(Modifier.height(Spacing.lg))
-    SectionLabel(title, Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.sm))
-    ThinDivider(Modifier.padding(horizontal = Spacing.screen))
-}
+

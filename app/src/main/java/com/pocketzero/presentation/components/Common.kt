@@ -119,6 +119,7 @@ fun IconAction(icon: String, description: String, onClick: () -> Unit, modifier:
 /** Animates between monetary values, counting through intermediate amounts. */
 @Composable
 fun animatedMinor(target: Long, durationMs: Int = 900): Long {
+    if (Pz.reducedMotion) return target
     var from by remember { mutableLongStateOf(0L) }
     var shown by remember { mutableLongStateOf(0L) }
     val progress = remember { Animatable(1f) }
@@ -192,6 +193,19 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
     }
 }
 
+/** Horizontal padding for rows; panels reduce it so content keeps a comfortable inset inside the surface. */
+val LocalRowPadding = androidx.compose.runtime.compositionLocalOf { Spacing.screen }
+
+/** A titled group of rows on one raised panel. Rows inside are separated by fine rules. */
+@Composable
+fun SettingsPanel(title: String, content: @Composable () -> Unit) {
+    Spacer(Modifier.height(Spacing.lg))
+    SectionLabel(title, Modifier.padding(horizontal = Spacing.screen + 4.dp, vertical = Spacing.sm))
+    Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().pzSurface(Elevation.Raised, RoundedCornerShape(Radii.panel)).padding(vertical = 4.dp)) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalRowPadding provides 16.dp) { content() }
+    }
+}
+
 @Composable
 fun SettingRow(
     title: String,
@@ -205,8 +219,8 @@ fun SettingRow(
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = Spacing.screen, vertical = 14.dp),
+            .then(if (onClick != null) Modifier.tactileClickable(pressedScale = Tactile.CARD_PRESSED_SCALE, haptic = false, onClick = onClick) else Modifier)
+            .padding(horizontal = LocalRowPadding.current, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -266,7 +280,7 @@ fun PzSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = t
 
 /** Horizontal bar with depth: an inset groove and a fill lit along its top edge. */
 @Composable
-fun MonoBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = Pz.colors.primary) {
+fun MonoBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = Pz.colors.primary, brushed: Boolean = false) {
     val m = Pz.materials
     Canvas(modifier.fillMaxWidth().height(height + 2.dp)) {
         val h = height.toPx()
@@ -276,7 +290,9 @@ fun MonoBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, c
         drawLine(m.edgeShade, Offset(h / 2, top + 0.5f), Offset(size.width - h / 2, top + 0.5f), 1f)
         if (fraction > 0f) {
             val w = (size.width * fraction.coerceIn(0.01f, 1f)).coerceAtLeast(h)
-            drawRoundRect(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.72f)), startY = top, endY = top + h), Offset(0f, top), androidx.compose.ui.geometry.Size(w, h), r)
+            val fill = if (brushed) Brush.horizontalGradient(m.brushed + m.brushed.reversed(), endX = w)
+            else Brush.verticalGradient(listOf(color, color.copy(alpha = 0.72f)), startY = top, endY = top + h)
+            drawRoundRect(fill, Offset(0f, top), androidx.compose.ui.geometry.Size(w, h), r)
             drawLine(Color.White.copy(alpha = 0.35f), Offset(h / 2, top + 0.6f), Offset(w - h / 2, top + 0.6f), 0.8f)
         }
     }
@@ -336,19 +352,27 @@ fun AmountText(tx: Transaction, style: TextStyle = Pz.type.mono, modifier: Modif
  * like ruled paper). Rows are not cards, so long lists stay light.
  */
 @Composable
-fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: () -> Unit, modifier: Modifier = Modifier, showDate: Boolean = false, badge: String? = null) {
+fun TransactionRow(
+    tx: Transaction, categories: Map<String, Category>, onClick: () -> Unit, modifier: Modifier = Modifier,
+    showDate: Boolean = false, badge: String? = null, sheet: SheetPart? = null,
+) {
     val c = Pz.colors
     val rule = c.divider
+    // Inside a sheet the sheet supplies the outer margin; content stays aligned to the screen edge either way.
+    val pad = if (sheet != null) Spacing.screen - 12.dp else Spacing.screen
+    val drawRule = sheet == null || sheet == SheetPart.FIRST || sheet == SheetPart.MIDDLE
     Row(
         modifier
             .fillMaxWidth()
+            .then(if (sheet != null) Modifier.ledgerSheet(sheet) else Modifier)
             .tactileClickable(pressedScale = Tactile.CARD_PRESSED_SCALE, haptic = false, onClick = onClick)
             .drawBehind {
-                val x = Spacing.screen.toPx() + 50.dp.toPx()
-                drawLine(rule, Offset(x, size.height - 0.5f), Offset(size.width - Spacing.screen.toPx(), size.height - 0.5f), 1f,
-                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
+                if (!drawRule) return@drawBehind
+                val x = pad.toPx() + 50.dp.toPx()
+                drawLine(rule, Offset(x, size.height - 0.5f), Offset(size.width - pad.toPx(), size.height - 0.5f), 1f,
+                    pathEffect = if (sheet == null) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())) else null)
             }
-            .padding(horizontal = Spacing.screen, vertical = 13.dp),
+            .padding(horizontal = pad, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(36.dp).pzSurface(Elevation.Inset, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {

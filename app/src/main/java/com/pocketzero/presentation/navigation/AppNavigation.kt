@@ -2,6 +2,13 @@ package com.pocketzero.presentation.navigation
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import com.pocketzero.presentation.theme.Durations
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -129,6 +136,7 @@ fun MainNavigation() {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val message: (String) -> Unit = { m -> scope.launch { snackbar.showSnackbar(m) } }
+    val reduced = Pz.reducedMotion
     val splitsVm: SplitsViewModel = hiltViewModel()
     LaunchedEffect(Unit) { splitsVm.messages.collect { message(it) } }
     val splitsNav = remember(nav) {
@@ -187,7 +195,16 @@ fun MainNavigation() {
             }
             composable(
                 Routes.TX, arguments = listOf(navArgument("id") { type = NavType.StringType }),
-                enterTransition = { slideInHorizontally { it / 4 } + fadeIn() }, popExitTransition = { slideOutHorizontally { it / 4 } + fadeOut() },
+                // The detail lifts into place from the list (a short rise and fade); reversed on the way back.
+                enterTransition = {
+                    if (reduced) fadeIn(tween(Durations.STANDARD))
+                    else fadeIn(tween(Durations.EMPHASIZED)) + slideInVertically(tween(Durations.EMPHASIZED, easing = FastOutSlowInEasing)) { it / 14 } +
+                        scaleIn(tween(Durations.EMPHASIZED, easing = FastOutSlowInEasing), initialScale = 0.98f)
+                },
+                popExitTransition = {
+                    if (reduced) fadeOut(tween(Durations.QUICK))
+                    else fadeOut(tween(Durations.STANDARD)) + slideOutVertically(tween(Durations.STANDARD)) { it / 18 } + scaleOut(tween(Durations.STANDARD), targetScale = 0.98f)
+                },
             ) {
                 DetailScreen(
                     hiltViewModel(), onBack = { nav.popBackStack() }, onOpenTransaction = { nav.navigate(Routes.tx(it)) },
@@ -256,7 +273,17 @@ private fun BottomBar(current: String?, nav: NavHostController) {
         // Bevelled top edge: a shade line under a light line, as if the bar is a separate raised plate.
         Box(Modifier.fillMaxWidth().height(1.dp).background(m.edgeShade))
         Box(Modifier.fillMaxWidth().height(1.dp).background(m.edgeLight))
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+        val selectedIndex = TABS.indexOfFirst { it.route == current }.coerceAtLeast(0)
+        val slide by androidx.compose.animation.core.animateFloatAsState(selectedIndex.toFloat(), com.pocketzero.presentation.theme.Tactile.spring(), label = "tab")
+        val accent = Pz.colors.accent
+        Box(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp)) {
+        // Active-tab indicator: a short coral rule that glides to the selected tab.
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val w = size.width / TABS.size
+            val cx = w * slide + w / 2
+            drawLine(accent, androidx.compose.ui.geometry.Offset(cx - 9.dp.toPx(), 2.dp.toPx()), androidx.compose.ui.geometry.Offset(cx + 9.dp.toPx(), 2.dp.toPx()), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        Row(Modifier.fillMaxWidth().height(64.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             TABS.forEach { tab ->
                 val selected = current == tab.route
                 val color by animateColorAsState(if (selected) Pz.colors.primary else Pz.colors.tertiary, label = "tab")
@@ -278,6 +305,7 @@ private fun BottomBar(current: String?, nav: NavHostController) {
                     Text(tab.label, style = Pz.type.bodySmall.copy(fontSize = Pz.type.label.fontSize), color = color)
                 }
             }
+        }
         }
     }
 }

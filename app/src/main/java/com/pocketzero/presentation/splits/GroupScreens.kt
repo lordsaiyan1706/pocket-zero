@@ -67,6 +67,9 @@ import com.pocketzero.presentation.settings.PzDialog
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Radii
 import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.presentation.components.BalanceMeter
+import com.pocketzero.presentation.components.rememberSettle
+import androidx.compose.ui.graphics.graphicsLayer
 import com.pocketzero.presentation.theme.Elevation
 import com.pocketzero.presentation.theme.brushedBrush
 import com.pocketzero.presentation.theme.pzSurface
@@ -125,9 +128,15 @@ fun GroupDetailScreen(vm: SplitsViewModel, groupId: String, nav: SplitsNav) {
 /** The group as a premium physical card (credit-card proportions): name, members, total, your balance, emblem. */
 @Composable
 private fun MembershipCard(g: SplitGroup, members: Int, total: Long, myNet: Long) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(Radii.object_)
+    // Opening a group: the card rises into place while the plates beneath settle (instant with reduced motion).
+    val p = rememberSettle(g.id)
+    Box(Modifier.padding(horizontal = Spacing.screen).fillMaxWidth().aspectRatio(1.75f)) {
+    Box(Modifier.matchParentSize().padding(horizontal = 22.dp).graphicsLayer { translationY = (10 + 8 * (1 - p)).dp.toPx(); alpha = p }.pzSurface(Elevation.Raised, shape))
+    Box(Modifier.matchParentSize().padding(horizontal = 11.dp).graphicsLayer { translationY = (5 + 4 * (1 - p)).dp.toPx(); alpha = p }.pzSurface(Elevation.Raised, shape))
     Column(
-        Modifier.padding(horizontal = Spacing.screen).fillMaxWidth().aspectRatio(1.75f)
+        Modifier.matchParentSize()
+            .graphicsLayer { translationY = (1 - p) * 18.dp.toPx(); val sc = 0.97f + 0.03f * p; scaleX = sc; scaleY = sc }
             .pzSurface(Elevation.Floating, shape, grain = true)
             .padding(20.dp),
     ) {
@@ -150,6 +159,7 @@ private fun MembershipCard(g: SplitGroup, members: Int, total: Long, myNet: Long
             }
             BalanceLine(myNet, g.currency, style = Pz.type.body)
         }
+    }
     }
 }
 
@@ -215,6 +225,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.balancesTab(s: Splits
     val me = s.me?.id
     item { SectionLabel("Group balances", Modifier.padding(start = Spacing.screen, top = Spacing.sm, bottom = 4.dp)) }
     val people = (s.activeMembers(g.id).map { it.id } + nets.filter { it.value != 0L }.keys).distinct()
+    val maxAbs = nets.values.maxOfOrNull { kotlin.math.abs(it) } ?: 0L
     items(people, key = { "b$it" }) { id ->
         val net = nets[id] ?: 0
         val name = s.name(id)
@@ -226,7 +237,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.balancesTab(s: Splits
                 when { net > 0 -> if (id == me) "You are owed" else "$who is owed"; net < 0 -> if (id == me) "You owe" else "$who owes"; else -> "$who is settled up" },
                 style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f),
             )
-            if (net != 0L) Text(Formatters.money(abs(net), g.currency), style = Pz.type.mono, color = balanceColor(net))
+            BalanceMeter(net, maxAbs, Modifier.padding(end = 12.dp))
+            Text(if (net != 0L) Formatters.money(abs(net), g.currency) else "—", style = Pz.type.mono, color = balanceColor(net), modifier = Modifier.width(96.dp), textAlign = TextAlign.End)
         }
     }
     val transfers = SplitsUi.suggestedTransfers(s, g.id)

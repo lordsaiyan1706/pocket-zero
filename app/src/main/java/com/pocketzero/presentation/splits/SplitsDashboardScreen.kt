@@ -35,6 +35,8 @@ import com.pocketzero.data.repositories.SplitsSnapshot
 import com.pocketzero.presentation.components.AppIcon
 import com.pocketzero.presentation.components.Avatar
 import com.pocketzero.presentation.components.BalanceLine
+import com.pocketzero.presentation.components.BalancePill
+import androidx.compose.foundation.layout.offset
 import com.pocketzero.presentation.components.IconAction
 import com.pocketzero.presentation.components.IconTile
 import com.pocketzero.presentation.components.PrimaryButton
@@ -192,9 +194,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.groupList(s: SplitsSn
 fun GroupListRow(r: GroupRow, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val strip = Pz.materials.brushed
+    Box(Modifier.padding(horizontal = Spacing.screen, vertical = 7.dp)) {
+    // A second plate peeking beneath: the group reads as a small stack of ledgers.
+    Box(Modifier.matchParentSize().padding(horizontal = 10.dp).offset(y = 6.dp).pzSurface(Elevation.Raised, shape))
     Row(
         Modifier
-            .padding(horizontal = Spacing.screen, vertical = 6.dp)
             .fillMaxWidth()
             .tactileClickable(pressedScale = Tactile.CARD_PRESSED_SCALE, onClick = onClick)
             .pzSurface(Elevation.Raised, shape, grain = true)
@@ -216,7 +220,8 @@ fun GroupListRow(r: GroupRow, onClick: () -> Unit) {
                 color = if (r.group.archived) Pz.colors.secondary else Pz.colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${r.memberCount} MEMBERS · ${Formatters.money(r.totalMinor, r.group.currency, decimals = false)}", style = Pz.type.label.copy(fontSize = 10.sp), color = Pz.colors.secondary)
         }
-        BalanceLine(r.myNet, r.group.currency)
+        BalancePill(r.myNet, r.group.currency)
+    }
     }
 }
 

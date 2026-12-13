@@ -136,8 +136,30 @@ class ScreenRenderTest {
     @Test fun activityRows() = capture("activity_rows") {
         Column {
             ScreenHeader("Activity")
-            sample.take(8).forEach { TransactionRow(it, categories, {}, showDate = true) }
+            val rows = sample.take(8)
+            rows.forEachIndexed { i, tx ->
+                val part = when (i) { 0 -> com.pocketzero.presentation.components.SheetPart.FIRST; rows.lastIndex -> com.pocketzero.presentation.components.SheetPart.LAST; else -> com.pocketzero.presentation.components.SheetPart.MIDDLE }
+                TransactionRow(tx, categories, {}, showDate = true, sheet = part)
+            }
         }
+    }
+
+    @Test fun settingsPanels() = capture("settings_panels") {
+        Column {
+            ScreenHeader("Settings")
+            com.pocketzero.presentation.components.SettingsPanel("Automation") {
+                com.pocketzero.presentation.components.SettingRow("Notification access", icon = "bell", subtitle = "Granted. Pocket Zero can read payment notifications.", value = "ON", onClick = {})
+                com.pocketzero.presentation.components.ToggleRow("Automatic capture", true, {}, subtitle = "Record payments from notifications", icon = "spark")
+                com.pocketzero.presentation.components.SettingRow("Notification sources", icon = "activity", value = "26", onClick = {})
+            }
+            com.pocketzero.presentation.components.SettingsPanel("Privacy") {
+                com.pocketzero.presentation.components.ToggleRow("App lock", false, {}, icon = "lock", subtitle = "Fingerprint, face or screen lock")
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun homeNarrow() = capture("home_narrow") {
+        HomeContent(homeState().copy(month = null, budgetMinor = null, automation = homeState().automation.copy(lastDetectionAt = System.currentTimeMillis() - 13 * 3_600_000L, capturedThisMonth = 128, duplicatesPrevented = 34)), {}, {}, {}, {}, {})
     }
 
     /** Regression: a long value used to squeeze the title into one letter per line. */

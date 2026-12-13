@@ -101,3 +101,11 @@ fun balanceColor(net: Long): Color = when {
     net < 0 -> Pz.colors.expense
     else -> Pz.colors.tertiary
 }
+
+/** Balance in an inset pill: the colour carries the meaning, the recess makes it read as an instrument. */
+@Composable
+fun BalancePill(net: Long, currency: String, modifier: Modifier = Modifier) {
+    Box(modifier.pzSurface(Elevation.Inset, RoundedCornerShape(Radii.pill)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+        BalanceLine(net, currency, style = Pz.type.bodySmall.copy(fontSize = 12.sp))
+    }
+}

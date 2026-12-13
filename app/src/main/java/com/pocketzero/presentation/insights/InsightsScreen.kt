@@ -28,6 +28,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.domain.insights.InsightsCalculator
 import com.pocketzero.presentation.components.CategoryVisuals
 import com.pocketzero.presentation.components.HeroFigure
+import com.pocketzero.presentation.components.Flow
+import com.pocketzero.presentation.components.MetricChip
+import com.pocketzero.presentation.components.RollingFigure
+import com.pocketzero.presentation.components.rememberSettle
 import com.pocketzero.presentation.components.Spinner
 import com.pocketzero.presentation.components.IconAction
 import com.pocketzero.presentation.components.MonoBar
@@ -70,7 +74,7 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                 Column(Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg)) {
                     SectionLabel("Spent")
                     Spacer(Modifier.height(Spacing.sm))
-                    HeroFigure(Formatters.money(animatedMinor(summary.spentMinor), s.currency), maxSize = 48.sp)
+                    RollingFigure(summary.spentMinor, s.currency, maxSize = 48.sp)
                     s.previous?.let { p ->
                         if (p.spentMinor > 0) {
                             val pct = InsightsCalculator.percentChange(p.spentMinor, summary.spentMinor)
@@ -98,26 +102,41 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                     }
                 }
             }
+            // 3. Six-month trend.
             item { Section("Six-month trend") { TrendChart(s.trend, s.currency) } }
-            item {
-                Section("Overview") {
-                    Row(Modifier.fillMaxWidth()) {
-                        Metric("Daily average", Formatters.money(summary.dailyAverageMinor, s.currency), Modifier.weight(1f))
-                        Metric(
-                            "Highest day",
-                            summary.highestDay?.let { Formatters.money(it.amountMinor, s.currency) } ?: "—",
-                            Modifier.weight(1f),
-                            sub = summary.highestDay?.let { Formatters.fullDate(it.date) },
-                        )
+            // 4. Category breakdown: brushed bars, the largest category picked out in white.
+            if (summary.byCategory.isNotEmpty()) {
+                item {
+                    Section("Categories") {
+                        val settle = rememberSettle(summary.byCategory.map { it.amountMinor })
+                        summary.byCategory.forEachIndexed { i, c ->
+                            Column(Modifier.padding(vertical = 7.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AppIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 14.dp, color = Pz.colors.secondary)
+                                    Spacer(Modifier.width(Spacing.sm))
+                                    Text(CategoryVisuals.name(c.categoryId, s.categories), style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
+                                    Text("${(c.share * 100).toInt()}%", style = Pz.type.label, color = Pz.colors.tertiary)
+                                    Spacer(Modifier.width(Spacing.md))
+                                    Text(Formatters.money(c.amountMinor, s.currency, decimals = false), style = Pz.type.mono, color = Pz.colors.primary)
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                MonoBar(c.share * settle, height = 5.dp, brushed = i != 0)
+                            }
+                        }
                     }
-                    Spacer(Modifier.height(Spacing.lg))
-                    Row(Modifier.fillMaxWidth()) {
-                        Metric("Income", Formatters.money(summary.incomeMinor, s.currency), Modifier.weight(1f))
-                        Metric("Expenses", Formatters.money(summary.grossExpenseMinor, s.currency), Modifier.weight(1f))
+                }
+            }
+            // 5. Income versus expenses.
+            item {
+                Section("Income vs expenses") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MetricChip("Income", Formatters.money(summary.incomeMinor, s.currency), Flow.IN, Modifier.weight(1f))
+                        MetricChip("Expenses", Formatters.money(summary.grossExpenseMinor, s.currency), Flow.OUT, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(Spacing.md))
                     val total = (summary.incomeMinor + summary.grossExpenseMinor).coerceAtLeast(1)
-                    MonoBar(summary.incomeMinor.toFloat() / total, height = 6.dp, color = Pz.colors.income)
+                    val settle = rememberSettle(total)
+                    MonoBar(summary.incomeMinor.toFloat() / total * settle, height = 6.dp, color = Pz.colors.income)
                     Spacer(Modifier.height(Spacing.sm))
                     val net = summary.incomeMinor - summary.spentMinor
                     Text(
@@ -129,6 +148,7 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                     }
                 }
             }
+            // 6. Shared-money summary.
             s.shared?.let { sh ->
                 item {
                     Section("Shared money") {
@@ -144,22 +164,20 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                     }
                 }
             }
-            item { Section("Daily spending") { DailyBars(summary.daily.map { it.amountMinor }) } }
-            if (summary.byCategory.isNotEmpty()) {
-                item { SectionLabel("Categories", Modifier.padding(start = Spacing.screen, top = Spacing.xl, bottom = Spacing.md)) }
-                items(summary.byCategory, key = { "c" + it.categoryId }) { c ->
-                    Column(Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 12.dp, color = Pz.colors.secondary)
-                            Spacer(Modifier.width(Spacing.sm))
-                            Text(CategoryVisuals.name(c.categoryId, s.categories), style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
-                            Text("${(c.share * 100).toInt()}%", style = Pz.type.label, color = Pz.colors.tertiary)
-                            Spacer(Modifier.width(Spacing.md))
-                            Text(Formatters.money(c.amountMinor, s.currency, decimals = false), style = Pz.type.mono, color = Pz.colors.primary)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        MonoBar(c.share, height = 3.dp)
+            // Supporting detail after the main story.
+            item {
+                Section("Daily") {
+                    Row(Modifier.fillMaxWidth()) {
+                        Metric("Daily average", Formatters.money(summary.dailyAverageMinor, s.currency), Modifier.weight(1f))
+                        Metric(
+                            "Highest day",
+                            summary.highestDay?.let { Formatters.money(it.amountMinor, s.currency) } ?: "—",
+                            Modifier.weight(1f),
+                            sub = summary.highestDay?.let { Formatters.fullDate(it.date) },
+                        )
                     }
+                    Spacer(Modifier.height(Spacing.md))
+                    DailyBars(summary.daily.map { it.amountMinor })
                 }
             }
             if (summary.topMerchants.isNotEmpty()) {
@@ -241,6 +259,8 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
     val inset = Pz.materials.inset
     val shade = Pz.materials.edgeShade
     val description = trend.joinToString { "${Formatters.shortMonth(it.first.atDay(1))} ${Formatters.money(it.second, currency, false)}" }
+    val settle = rememberSettle(trend.map { it.second })
+    val brushed = Pz.materials.brushed
     Column(Modifier.semantics { contentDescription = "Monthly spending: $description" }) {
         Canvas(Modifier.fillMaxWidth().height(132.dp)) {
             val colW = size.width / trend.size.coerceAtLeast(1)
@@ -252,11 +272,12 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
                 drawRoundRect(inset, Offset(left, 0f), androidx.compose.ui.geometry.Size(barW, size.height), radius)
                 drawLine(shade, Offset(left + barW * 0.2f, 1f), Offset(left + barW * 0.8f, 1f), 1f)
                 if (v > 0) {
-                    val h = (v.toFloat() / max * size.height).coerceAtLeast(barW)
-                    val color = if (i == trend.lastIndex) on else muted
+                    val h = (v.toFloat() / max * size.height * settle).coerceAtLeast(barW)
                     val top = size.height - h
-                    // Raised bar: lit from the top-left, a light catch along the leading edge.
-                    drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(color, color.copy(alpha = 0.7f)), startX = left, endX = left + barW), Offset(left, top), androidx.compose.ui.geometry.Size(barW, h), radius)
+                    // Past months: brushed graphite. The active month: bright metal, so it reads first.
+                    val fill = if (i == trend.lastIndex) androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(on, on.copy(alpha = 0.78f), on), startX = left, endX = left + barW)
+                    else androidx.compose.ui.graphics.Brush.horizontalGradient(brushed, startX = left, endX = left + barW)
+                    drawRoundRect(fill, Offset(left, top), androidx.compose.ui.geometry.Size(barW, h), radius)
                     drawLine(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f), Offset(left + 1.2f, top + barW / 2), Offset(left + 1.2f, size.height - barW / 2), 1f)
                 }
             }

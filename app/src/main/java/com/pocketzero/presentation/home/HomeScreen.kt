@@ -17,6 +17,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.unit.sp
+import com.pocketzero.presentation.components.Flow
+import com.pocketzero.presentation.components.MetricChip
+import com.pocketzero.presentation.components.RollingFigure
+import com.pocketzero.presentation.components.SheetPart
+import com.pocketzero.presentation.components.rememberSettle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -96,8 +103,9 @@ fun HomeContent(
         if (!ui.loading && ui.recent.isEmpty()) {
             item { EmptyState("Nothing yet", "Payments appear here as they happen. You can also add one with +.") }
         }
-        items(ui.recent, key = { it.id }) { tx ->
-            TransactionRow(tx, ui.categories, onClick = { onOpenTransaction(tx.id) }, showDate = true, modifier = Modifier.animateItem(), badge = ui.badges[tx.id])
+        itemsIndexed(ui.recent, key = { _, tx -> tx.id }) { i, tx ->
+            val part = when { ui.recent.size == 1 -> SheetPart.SINGLE; i == 0 -> SheetPart.FIRST; i == ui.recent.lastIndex -> SheetPart.LAST; else -> SheetPart.MIDDLE }
+            TransactionRow(tx, ui.categories, onClick = { onOpenTransaction(tx.id) }, showDate = true, modifier = Modifier.animateItem(), badge = ui.badges[tx.id], sheet = part)
         }
         item { Spacer(Modifier.height(120.dp)) }
     }
@@ -125,21 +133,26 @@ private fun Header(ui: HomeUiState, onOpenSettings: () -> Unit) {
 @Composable
 private fun SpendHero(ui: HomeUiState) {
     val spent = ui.month?.spentMinor ?: 0L
-    val shown = animatedMinor(spent)
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(top = Spacing.xl)) {
         SectionLabel("Total spent this month")
         Spacer(Modifier.height(Spacing.sm))
-        HeroFigure(Formatters.money(shown, ui.currency), engraved = true)
+        RollingFigure(spent, ui.currency)
         Spacer(Modifier.height(Spacing.lg))
-        Row(Modifier.fillMaxWidth().pzSurface(Elevation.Raised, RoundedCornerShape(14.dp), grain = true).padding(vertical = 14.dp)) {
-            Stat("Income", Formatters.money(ui.month?.incomeMinor ?: 0, ui.currency), Modifier.weight(1f).padding(start = Spacing.md), color = Pz.colors.income)
-            BevelDivider()
-            Stat("Expenses", Formatters.money(ui.month?.grossExpenseMinor ?: 0, ui.currency), Modifier.weight(1f).padding(start = Spacing.md))
-            ui.budgetMinor?.let { budget ->
-                val left = budget - spent
-                BevelDivider()
-                Stat(if (left >= 0) "Budget left" else "Over budget", Formatters.money(abs(left), ui.currency), Modifier.weight(1f).padding(start = Spacing.md), color = if (left >= 0) Pz.colors.primary else Pz.colors.expense)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricChip("Income", Formatters.money(ui.month?.incomeMinor ?: 0, ui.currency), Flow.IN, Modifier.weight(1f))
+            MetricChip("Expenses", Formatters.money(ui.month?.grossExpenseMinor ?: 0, ui.currency), Flow.OUT, Modifier.weight(1f))
+        }
+        ui.budgetMinor?.let { budget ->
+            val left = budget - spent
+            val settle = rememberSettle(budget to spent)
+            Spacer(Modifier.height(Spacing.md))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(if (left >= 0) "Budget left" else "Over budget", style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.weight(1f))
+                Text(Formatters.money(abs(left), ui.currency) + " of " + Formatters.money(budget, ui.currency, decimals = false),
+                    style = Pz.type.bodySmall, color = if (left >= 0) Pz.colors.primary else Pz.colors.expense)
             }
+            Spacer(Modifier.height(6.dp))
+            MonoBar((spent.toFloat() / budget).coerceIn(0f, 1f) * settle, height = 5.dp, color = if (left >= 0) Pz.colors.primary else Pz.colors.expense)
         }
         ui.estimatedBalanceMinor?.let { bal ->
             Spacer(Modifier.height(Spacing.md))
@@ -164,25 +177,6 @@ private fun SpendHero(ui: HomeUiState) {
                 Text("${m.foreignCurrencyExcluded} foreign-currency entries not in total", style = Pz.type.label, color = Pz.colors.tertiary)
             }
         }
-    }
-}
-
-/** A vertical groove: shade then light, as if cut into the surface. */
-@Composable
-private fun BevelDivider() {
-    val m = Pz.materials
-    Canvas(Modifier.width(2.dp).height(36.dp)) {
-        drawLine(m.edgeShade, androidx.compose.ui.geometry.Offset(0.5f, 0f), androidx.compose.ui.geometry.Offset(0.5f, size.height), 1f)
-        drawLine(m.edgeLight, androidx.compose.ui.geometry.Offset(1.5f, 0f), androidx.compose.ui.geometry.Offset(1.5f, size.height), 1f)
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String, modifier: Modifier, color: androidx.compose.ui.graphics.Color = Pz.colors.primary) {
-    Column(modifier) {
-        SectionLabel(label)
-        Spacer(Modifier.height(4.dp))
-        Text(value, style = Pz.type.mono, color = color, maxLines = 1)
     }
 }
 
@@ -217,6 +211,7 @@ private fun Breakdown(ui: HomeUiState) {
     val rows: List<Pair<String, CategoryAmount>> = top.map { CategoryVisuals.name(it.categoryId, ui.categories) to it } +
         if (rest.isNotEmpty()) listOf("Everything else" to CategoryAmount("rest", rest.sumOf { it.amountMinor }, rest.sumOf { it.share.toDouble() }.toFloat())) else emptyList()
     val max = rows.maxOf { it.second.amountMinor }.toFloat().coerceAtLeast(1f)
+    val settle = rememberSettle(rows.map { it.second.amountMinor })
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(top = Spacing.xl).animateContentSize()) {
         SectionLabel("Where it went")
         Spacer(Modifier.height(Spacing.md))
@@ -228,7 +223,7 @@ private fun Breakdown(ui: HomeUiState) {
                 Text(Formatters.money(c.amountMinor, ui.currency, decimals = false), style = Pz.type.mono, color = Pz.colors.primary)
             }
             Spacer(Modifier.height(6.dp))
-            MonoBar(c.amountMinor / max, height = 3.dp)
+            MonoBar(c.amountMinor / max * settle, height = 3.dp)
             Spacer(Modifier.height(14.dp))
         }
     }
@@ -279,9 +274,14 @@ private fun AutomationCard(a: AutomationUi, onOpen: () -> Unit) {
                     Modifier.fillMaxWidth().pzSurface(Elevation.Inset, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    MiniStat("Captured", a.capturedThisMonth.toString())
-                    MiniStat("Duplicates stopped", a.duplicatesPrevented.toString())
-                    MiniStat("Last", a.lastDetectionAt?.let { Formatters.ago(it) } ?: "—")
+                    val captured = a.capturedThisMonth.toString()
+                    val dupes = a.duplicatesPrevented.toString()
+                    val last = a.lastDetectionAt?.let { Formatters.ago(it) } ?: "—"
+                    // One size for all three values so their baselines align.
+                    val valueSize = if (maxOf(captured.length, dupes.length, last.length) > 5) 19.sp else 22.sp
+                    MiniStat("Captured", captured, valueSize, Modifier.weight(0.85f))
+                    MiniStat("Duplicates stopped", dupes, valueSize, Modifier.weight(1.2f))
+                    MiniStat("Last captured", last, valueSize, Modifier.weight(1f))
                 }
             }
         }
@@ -296,10 +296,11 @@ private fun StatusLight(color: androidx.compose.ui.graphics.Color, pulsing: Bool
     }
 }
 
+/** One metric column: value on one line (never wraps), label beneath. Columns share the width equally. */
 @Composable
-private fun MiniStat(label: String, value: String) {
-    Column {
-        Text(value, style = Pz.type.monoLarge, color = Pz.colors.primary)
-        Text(label.uppercase(), style = Pz.type.label, color = Pz.colors.tertiary)
+private fun MiniStat(label: String, value: String, valueSize: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(value, style = Pz.type.monoLarge.copy(fontSize = valueSize), color = Pz.colors.primary, maxLines = 1, softWrap = false)
+        Text(label, style = Pz.type.bodySmall.copy(fontSize = 11.sp), color = Pz.colors.tertiary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

@@ -34,16 +34,17 @@ data class PzColors(
 )
 
 val DarkPz = PzColors(
-    background = Color(0xFF000000),
+    // Near-black page, then charcoal and graphite surfaces: depth comes from luminance steps, not colour.
+    background = Color(0xFF050505),
     surface = Color(0xFF0D0D0D),
-    surfaceRaised = Color(0xFF1A1A1A),
-    primary = Color(0xFFFFFFFF),
+    surfaceRaised = Color(0xFF151515),
+    primary = Color(0xFFF5F5F5), // warm white
     secondary = Color(0xFF9A9A9A),
     tertiary = Color(0xFF5C5C5C),
     divider = Color(0xFF242424),
     track = Color(0xFF1C1C1C),
     expense = Color(0xFFE5484D),
-    income = Color(0xFF4CC38A),
+    income = Color(0xFF22C55E),
     accent = Color(0xFFFF4B4B),
     isDark = true,
 )
@@ -102,11 +103,33 @@ object Spacing {
     val screen = 20.dp
 }
 
+/** Corner radii: one scale for every surface. */
 object Radii {
-    val sm = 4.dp
-    val md = 8.dp
+    val xs = 6.dp      // stamps, small tiles
+    val sm = 4.dp      // legacy fine corners
+    val md = 8.dp      // fields
+    val card = 14.dp   // rows sheets, strips, chips panels
+    val panel = 18.dp  // raised/floating panels
+    val object_ = 22.dp // physical objects (membership card)
     val pill = 100.dp
 }
+
+/** Border thickness. Hairlines everywhere; a heavier rule only for selection. */
+object Borders {
+    val hairline = 0.75.dp
+    val selected = 1.dp
+}
+
+/** Animation durations (ms). Physical responses use the spring in [Tactile]; these are for timed transitions. */
+object Durations {
+    const val QUICK = 160       // press release, small state changes
+    const val STANDARD = 280    // tabs, fades, list changes
+    const val EMPHASIZED = 420  // screen transitions
+    const val DATA = 700        // numbers and charts settling
+}
+
+/** True when the system asks for reduced motion; every timed animation checks it. */
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
 val LocalPzColors = staticCompositionLocalOf { DarkPz }
 val LocalPzType = staticCompositionLocalOf { DefaultPzType }
@@ -115,6 +138,7 @@ object Pz {
     val colors: PzColors @Composable get() = LocalPzColors.current
     val type: PzType @Composable get() = LocalPzType.current
     val materials: PzMaterials @Composable get() = LocalPzMaterials.current
+    val reducedMotion: Boolean @Composable get() = LocalReducedMotion.current
 }
 
 @Composable
@@ -141,7 +165,13 @@ fun PocketZeroTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
             onSecondaryContainer = c.primary,
         )
     }
-    CompositionLocalProvider(LocalPzColors provides c, LocalPzType provides DefaultPzType, LocalPzMaterials provides if (darkTheme) DarkMaterials else LightMaterials) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reduced = androidx.compose.runtime.remember { com.pocketzero.presentation.boot.prefersReducedMotion(context) }
+    CompositionLocalProvider(
+        LocalPzColors provides c, LocalPzType provides DefaultPzType,
+        LocalPzMaterials provides if (darkTheme) DarkMaterials else LightMaterials,
+        LocalReducedMotion provides reduced,
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

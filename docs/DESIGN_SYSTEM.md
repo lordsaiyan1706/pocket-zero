@@ -4,6 +4,31 @@ Pocket Zero should feel like a set of well-made physical financial objects: matt
 printed ledger. The base stays the same: black background, white and grey type, serif headlines, the coral accent
 (`#FF4B4B`) and generous space. Code: `presentation/theme/Materials.kt`.
 
+## Tokens
+
+| Group | Values |
+|---|---|
+| Colour | Background `#050505` · surfaces `#0D0D0D` / `#151515` / `#2A2A2A` · text `#F5F5F5` (warm white) · secondary `#9A9A9A` · accent `#FF4B4B` · positive `#22C55E` · negative `#E5484D` |
+| Radii (`Radii`) | xs 6 (stamps) · md 8 (fields) · card 14 (sheets, strips, chips) · panel 18 (panels) · object 22 (membership card) · pill |
+| Borders (`Borders`) | Hairline 0.75dp; selected 1dp |
+| Elevation | Inset · Flat · Raised (8dp) · Floating (18dp) |
+| Spacing (`Spacing`) | 4 · 8 · 16 · 24 · 32 · 48; screen margin 20 |
+| Durations (`Durations`) | Quick 160 ms · standard 280 ms · emphasised 420 ms · data 700 ms. Physical responses use the shared spring |
+| Reduced motion | `LocalReducedMotion`, read from the system animation scale. Timed animations jump straight to their end state |
+
+Typography: the system serif (Noto Serif) for headings and figures, and the system sans (Roboto) for UI. These stand in
+for the reference's Playfair/Newsreader and Inter/Manrope without bundling font files.
+
+## Instruments (`components/Instruments.kt`)
+
+- **RollingFigure:** the spending counter. Tabular serif digits roll to new values like an odometer, cascading from
+  the right, with engraved ink.
+- **MetricChip:** a recessed metric with a raised direction stamp (green arrow for in, red for out).
+- **ledgerSheet:** a day's ledger rows share one subtly raised sheet, with fine separators and no card per row.
+- **BalanceMeter:** a centred debt meter, green to the right (owed to you), red to the left (you owe).
+- **BalancePill:** a balance in an inset pill.
+- **rememberSettle:** the shared 0-to-1 entrance for charts and gauges.
+
 ## Surfaces (lit from above)
 
 | Level | Use | Treatment |
@@ -43,6 +68,10 @@ the shadow drops by 75% and the top light flattens.
 - **Segmented control:** an inset track with a raised white thumb gliding between options.
 - **Cards and rows:** clickable cards sink to 0.985. Rows use the same press without haptics, so scrolling stays quiet.
 - **Motion:** one spring for every physical response (damping 0.72, medium stiffness), so there's almost no overshoot.
+- **Tabs:** a coral indicator glides to the selected tab on the spring. Tab colours cross-fade.
+- **Transaction detail:** rises 1/14 of the screen and scales from 98% as it fades in, over 420 ms; reversed when going back.
+- **Group card:** rises into place while its plates settle beneath it.
+- **Charts and gauges:** settle in over 700 ms. The spending figure rolls when it changes.
 - **Haptics:** a light tick (`TextHandleMove`) when a button, chip, card or switch is pressed.
 
 ## Rules

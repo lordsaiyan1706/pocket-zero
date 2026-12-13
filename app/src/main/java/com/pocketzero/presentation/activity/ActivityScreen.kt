@@ -57,6 +57,7 @@ import com.pocketzero.presentation.components.ScreenHeader
 import com.pocketzero.presentation.components.SecondaryButton
 import com.pocketzero.presentation.components.SectionLabel
 import com.pocketzero.presentation.components.TransactionRow
+import com.pocketzero.presentation.components.SheetPart
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Radii
 import com.pocketzero.presentation.theme.Spacing
@@ -105,9 +106,20 @@ fun ActivityScreen(
                     is ActivityItem.Header -> Text(
                         Formatters.relativeDay(item.date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()).uppercase(),
                         style = Pz.type.label, color = Pz.colors.secondary,
-                        modifier = Modifier.padding(start = Spacing.screen, top = Spacing.lg, bottom = Spacing.xs),
+                        modifier = Modifier.padding(start = Spacing.screen, top = Spacing.lg, bottom = Spacing.sm),
                     )
-                    is ActivityItem.Row -> TransactionRow(item.tx, catMap, onClick = { onOpenTransaction(item.tx.id) }, modifier = Modifier.animateItem(), badge = badges[item.tx.id])
+                    is ActivityItem.Row -> {
+                        // Each day's entries form one ledger sheet under its date.
+                        val prevIsRow = i > 0 && items.peek(i - 1) is ActivityItem.Row
+                        val nextIsRow = i + 1 < items.itemCount && items.peek(i + 1) is ActivityItem.Row
+                        val part = when {
+                            !prevIsRow && !nextIsRow -> SheetPart.SINGLE
+                            !prevIsRow -> SheetPart.FIRST
+                            !nextIsRow -> SheetPart.LAST
+                            else -> SheetPart.MIDDLE
+                        }
+                        TransactionRow(item.tx, catMap, onClick = { onOpenTransaction(item.tx.id) }, modifier = Modifier.animateItem(), badge = badges[item.tx.id], sheet = part)
+                    }
                     null -> Spacer(Modifier.height(64.dp))
                 }
             }
