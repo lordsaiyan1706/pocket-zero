@@ -139,7 +139,7 @@ enum class SheetPart { FIRST, MIDDLE, LAST, SINGLE }
  * card per row. Apply to each row with its position.
  */
 fun Modifier.ledgerSheet(part: SheetPart, horizontalMargin: Dp = 12.dp): Modifier = composed {
-    val fill = if (Pz.colors.isDark) Pz.colors.surface else Color.White
+    val fill = Pz.colors.surface
     val light = Pz.materials.edgeLight.let { if (Pz.colors.isDark) it.copy(alpha = 0.07f) else it }
     val shade = Pz.materials.edgeShade
     this

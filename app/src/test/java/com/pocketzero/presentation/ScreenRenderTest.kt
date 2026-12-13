@@ -78,18 +78,23 @@ class ScreenRenderTest {
         tx("12", 9_40_000, "Zomato", "food", TransactionType.EXPENSE, 12, 21, 0, month = 11),
     )
 
-    private fun capture(name: String, dark: Boolean = true, content: @Composable () -> Unit) {
+    /** Renders [content] in the dark theme ([name].png) and then the light theme ([name]_light.png). */
+    private fun capture(name: String, content: @Composable () -> Unit) {
         // Infinite animations (pulse, scanner) never idle, so drive the clock manually.
         compose.mainClock.autoAdvance = false
+        val dark = androidx.compose.runtime.mutableStateOf(true)
         compose.setContent {
-            PocketZeroTheme(darkTheme = dark) { Box(Modifier.fillMaxSize().background(Pz.colors.background)) { content() } }
+            PocketZeroTheme(darkTheme = dark.value) { Box(Modifier.fillMaxSize().background(Pz.colors.background)) { content() } }
         }
-        repeat(20) { compose.mainClock.advanceTimeBy(100) }
-        val view = compose.activity.window.decorView
-        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        view.draw(android.graphics.Canvas(bmp))
-        val dir = File("build/screens").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        for (d in listOf(true, false)) {
+            compose.runOnUiThread { dark.value = d }; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            repeat(20) { compose.mainClock.advanceTimeBy(100) }
+            val view = compose.activity.window.decorView
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bmp))
+            val dir = File("build/screens").apply { mkdirs() }
+            File(dir, if (d) "$name.png" else "${name}_light.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 
     private fun homeState(): HomeUiState {
@@ -108,10 +113,20 @@ class ScreenRenderTest {
 
     @Test fun home() = capture("home") { HomeContent(homeState(), {}, {}, {}, {}, {}) }
 
-    @Test fun homeLight() = capture("home_light", dark = false) { HomeContent(homeState(), {}, {}, {}, {}, {}) }
-
     @Test fun homeEmpty() = capture("home_empty") {
         HomeContent(HomeUiState(loading = false, today = today, automation = AutomationUi(accessGranted = false)), {}, {}, {}, {}, {})
+    }
+
+    @Test fun insightsEmpty() = capture("insights_empty") {
+        val month = YearMonth.from(today)
+        InsightsContent(
+            InsightsState(
+                loading = false, month = month, isCurrentMonth = true, categories = categories,
+                summary = InsightsCalculator(zone).month(emptyList(), month, today, SpendingRules()),
+                trend = (5 downTo 0).map { month.minusMonths(it.toLong()) to 0L },
+            ),
+            {}, {},
+        )
     }
 
     @Test fun insights() = capture("insights") {

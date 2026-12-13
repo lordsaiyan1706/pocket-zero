@@ -255,13 +255,13 @@ private fun Metric(label: String, value: String, modifier: Modifier, sub: String
 @Composable
 private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: String) {
     val max = trend.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
-    val on = Pz.colors.primary
-    val muted = Pz.colors.tertiary
-    val inset = Pz.materials.inset
+    val inset = Pz.controls.chartTrack
     val shade = Pz.materials.edgeShade
+    val active = Pz.controls.barActive
+    val inactive = Pz.controls.barInactive
+    val specular = Pz.controls.barSpecular
     val description = trend.joinToString { "${Formatters.shortMonth(it.first.atDay(1))} ${Formatters.money(it.second, currency, false)}" }
     val settle = rememberSettle(trend.map { it.second })
-    val brushed = Pz.materials.brushed
     Column(Modifier.semantics { contentDescription = "Monthly spending: $description" }) {
         Canvas(Modifier.fillMaxWidth().height(132.dp)) {
             val colW = size.width / trend.size.coerceAtLeast(1)
@@ -275,13 +275,12 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
                 if (v > 0) {
                     val h = (v.toFloat() / max * size.height * settle).coerceAtLeast(barW)
                     val top = size.height - h
-                    // Past months: brushed graphite. The active month: bright metal, so it reads first.
+                    // Past months: inactive metal. The active month: Pz.controls.barActive, so it reads first.
                     // Cylindrical shading: dark edges, a highlight just left of centre, like turned metal.
-                    val stops = if (i == trend.lastIndex) listOf(Color(0xFF9E9E9E), Color.White, Color(0xFFE2E2E2), Color(0xFF8C8C8C))
-                    else listOf(brushed[0], brushed[1].copy(alpha = 1f).let { androidx.compose.ui.graphics.lerp(it, Color.White, 0.25f) }, brushed[3], brushed[2])
+                    val stops = if (i == trend.lastIndex) active else inactive
                     val fill = androidx.compose.ui.graphics.Brush.horizontalGradient(stops, startX = left, endX = left + barW)
                     drawRoundRect(fill, Offset(left, top), androidx.compose.ui.geometry.Size(barW, h), radius)
-                    drawLine(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f), Offset(left + 1.2f, top + barW / 2), Offset(left + 1.2f, size.height - barW / 2), 1f)
+                    drawLine(specular, Offset(left + 1.2f, top + barW / 2), Offset(left + 1.2f, size.height - barW / 2), 1f)
                 }
             }
         }
@@ -301,8 +300,8 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
 @Composable
 private fun DailyBars(values: List<Long>) {
     val max = values.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val on = Pz.colors.primary
-    val track = Pz.materials.inset
+    val on = Pz.controls.progressFill
+    val track = Pz.controls.chartTrack
     Canvas(Modifier.fillMaxWidth().height(72.dp)) {
         if (values.isEmpty()) return@Canvas
         val colW = size.width / values.size

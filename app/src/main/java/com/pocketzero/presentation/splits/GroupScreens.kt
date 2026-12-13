@@ -375,7 +375,7 @@ fun GroupFormScreen(vm: SplitsViewModel, groupId: String?, nav: SplitsNav, onCre
                         Avatar(f.initials, size = 32.dp)
                         Spacer(Modifier.width(12.dp))
                         Text(f.name, style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
-                        AppIcon(if (f.id in selected) "check" else "plus", size = 20.dp, color = if (f.id in selected) Pz.colors.income else Pz.colors.tertiary)
+                        AppIcon(if (f.id in selected) "check" else "plus", size = 20.dp, color = if (f.id in selected) Pz.colors.primary else Pz.colors.tertiary)
                     }
                 }
                 Row(Modifier.fillMaxWidth().clickable { newPerson = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -66,13 +66,13 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
         Box(
             Modifier.width(segW).height(36.dp)
                 .graphicsLayer { translationX = segW.toPx() * pos }
-                .shadow(4.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-                .background(SilverBrush, shape)
-                .border(0.75.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.18f))), shape),
+                .shadow((4 * Pz.materials.shadowScale).dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .background(Pz.controls.selectedFill, shape)
+                .border(0.75.dp, androidx.compose.ui.graphics.Brush.verticalGradient(Pz.controls.keyEdge), shape),
         )
         Row(Modifier.fillMaxWidth().height(36.dp)) {
             options.forEachIndexed { i, label ->
-                val fg by animateColorAsState(if (i == selected) Color(0xFF0A0A0A) else Pz.colors.secondary, label = "segfg")
+                val fg by animateColorAsState(if (i == selected) Pz.controls.keyContent else Pz.colors.secondary, label = "segfg")
                 Box(
                     Modifier.weight(1f).fillMaxHeight().tactileClickable(role = Role.Tab, pressedScale = 0.97f) { onSelect(i) },
                     contentAlignment = Alignment.Center,

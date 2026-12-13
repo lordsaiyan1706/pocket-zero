@@ -90,3 +90,27 @@ the shadow drops by 75% and the top light flattens.
 - Keep the coral accent for meaning (status, review, the brand dot), never for decoration.
 - Long lists stay as ledger rows; never put each transaction in its own card.
 - Keep everything readable: text contrast is unchanged, and textures sit at 4% opacity or less.
+
+## Control and chart tokens (`Pz.controls`)
+
+Interactive controls and data graphics read their colours from `PzControls` (`theme/Materials.kt`), provided per theme by `PocketZeroTheme`. Components never hardcode a key or bar colour, so the two themes differ only in these tokens.
+
+| Token | Dark | Light |
+|---|---|---|
+| `keyFill` / `keyFillPressed` (primary button) | white key, greyer when pressed | black key (#2A2A2A→#0A0A0A), darker on top when pressed (reads as sunk) |
+| `selectedFill` (selected segment, selected chip) | brushed silver | solid black |
+| `keyContent` | near-black text | white text |
+| `disabledFill` / `disabledContent` | graphite / dim grey | #E3E3DF / #8C8C88 |
+| `secondaryBorder` (secondary buttons, unselected chips) | none (bevel only) | #D6D6D1 hairline on white |
+| `switchTrackOn` / `switchTrackOff` / `switchTrackDisabled` | white / inset / dimmed to 40% | black / #C2C2BD / #E0E0DC |
+| `switchThumb*` | graphite knob | white knob |
+| `barActive` (active or selected bar) | bright metal | near-black #050505 cylinder |
+| `barInactive` | brushed graphite | silver-grey (#D5D5D0 centre) |
+| `chartTrack` | inset black | #F0F0EC |
+| `progressFill` / `progressTrack` | white / inset | #050505 / #E4E4E0 |
+
+Light-mode surfaces (`LightMaterials`): white cards with a #E2E2DE hairline `outline`, shadows at half strength (`shadowScale = 0.5`), and white `smoked` overlays rather than a grey film. Light secondary and tertiary text are #5F5F5C and #8A8A86 for contrast on the off-white page.
+
+Red and green stay semantic: spending/owing and income/owed, plus status lights. Selection checkmarks use the primary colour, not green.
+
+Render checks: `ControlsRenderTest` draws every control in each state, and `ScreenRenderTest`/`SplitsRenderTest` write each screen in both themes to `app/build/screens/` (`name.png` dark, `name_light.png` light).

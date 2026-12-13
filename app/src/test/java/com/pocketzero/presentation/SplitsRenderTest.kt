@@ -97,18 +97,24 @@ class SplitsRenderTest {
 
     @After fun close() = db.close()
 
+    /** Dark ([name].png) then light ([name]_light.png). */
     private fun capture(name: String, content: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false
-        compose.setContent { PocketZeroTheme(darkTheme = true) { Box(Modifier.fillMaxSize().background(Pz.colors.background)) { content() } } }
-        repeat(30) { ShadowLooper.idleMainLooper(); Thread.sleep(20); compose.mainClock.advanceTimeBy(100) }
-        val view = compose.activity.window.decorView
-        val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        view.draw(android.graphics.Canvas(bmp))
-        File("build/screens").apply { mkdirs() }.let { File(it, "$name.png").outputStream().use { o -> bmp.compress(Bitmap.CompressFormat.PNG, 100, o) } }
+        val dark = androidx.compose.runtime.mutableStateOf(true)
+        compose.setContent { PocketZeroTheme(darkTheme = dark.value) { Box(Modifier.fillMaxSize().background(Pz.colors.background)) { content() } } }
+        for (d in listOf(true, false)) {
+            compose.runOnUiThread { dark.value = d }; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            repeat(30) { ShadowLooper.idleMainLooper(); Thread.sleep(20); compose.mainClock.advanceTimeBy(100) }
+            val view = compose.activity.window.decorView
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bmp))
+            File("build/screens").apply { mkdirs() }.let { File(it, if (d) "$name.png" else "${name}_light.png").outputStream().use { o -> bmp.compress(Bitmap.CompressFormat.PNG, 100, o) } }
+        }
     }
 
     @Test fun dashboard() = capture("splits_dashboard") { SplitsDashboardScreen(vm, nav) }
     @Test fun group() = capture("splits_group") { GroupDetailScreen(vm, groupId, nav) }
     @Test fun simplify() = capture("splits_simplify") { SimplifyDebtsScreen(vm, groupId, nav) }
     @Test fun friend() = capture("splits_friend") { FriendDetailScreen(vm, ankit, nav) }
+    @Test fun groupForm() = capture("splits_group_form") { com.pocketzero.presentation.splits.GroupFormScreen(vm, null, nav) {} }
 }

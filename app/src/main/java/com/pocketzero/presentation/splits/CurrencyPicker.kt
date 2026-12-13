@@ -47,7 +47,7 @@ fun CurrencyChoice(selected: String, quick: List<String>, onSelect: (String) -> 
                         SettingRow(
                             "${Formatters.symbol(c).trim()}  $c", subtitle = Formatters.currencyName(c),
                             onClick = { onSelect(c); full = false },
-                            trailing = { if (c == selected) AppIcon("check", size = 18.dp, color = Pz.colors.income) },
+                            trailing = { if (c == selected) AppIcon("check", size = 18.dp, color = Pz.colors.primary) },
                         )
                     }
                 }

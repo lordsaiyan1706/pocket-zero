@@ -54,10 +54,11 @@ val LightPz = PzColors(
     surface = Color(0xFFFFFFFF),
     surfaceRaised = Color(0xFFEDEDEA),
     primary = Color(0xFF000000),
-    secondary = Color(0xFF6B6B6B),
-    tertiary = Color(0xFFA3A3A3),
+    // Secondary/tertiary text darkened for contrast on the off-white page (about 6:1 and 3.4:1).
+    secondary = Color(0xFF5F5F5C),
+    tertiary = Color(0xFF8A8A86),
     divider = Color(0xFFDDDDDA),
-    track = Color(0xFFE6E6E3),
+    track = Color(0xFFE4E4E0),
     expense = Color(0xFFC6282E),
     income = Color(0xFF1F8A5B),
     accent = Color(0xFFFF4B4B),
@@ -138,6 +139,7 @@ object Pz {
     val colors: PzColors @Composable get() = LocalPzColors.current
     val type: PzType @Composable get() = LocalPzType.current
     val materials: PzMaterials @Composable get() = LocalPzMaterials.current
+    val controls: PzControls @Composable get() = LocalPzControls.current
     val reducedMotion: Boolean @Composable get() = LocalReducedMotion.current
 }
 
@@ -170,6 +172,7 @@ fun PocketZeroTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
     CompositionLocalProvider(
         LocalPzColors provides c, LocalPzType provides DefaultPzType,
         LocalPzMaterials provides if (darkTheme) DarkMaterials else LightMaterials,
+        LocalPzControls provides if (darkTheme) DarkControls else LightControls,
         LocalReducedMotion provides reduced,
     ) {
         MaterialTheme(colorScheme = scheme, content = content)

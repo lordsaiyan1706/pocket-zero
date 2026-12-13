@@ -133,26 +133,27 @@ fun animatedMinor(target: Long, durationMs: Int = 900): Long {
     return shown
 }
 
-/** White physical key: lit from above, sinks and darkens slightly when pressed. */
+/** The primary key (white in dark, black in light): lit from above, sinks and darkens on top when pressed. */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val (source, p) = rememberPress()
     val shape = RoundedCornerShape(Radii.pill)
-    val c = Pz.colors
-    val fill = if (!enabled) Brush.verticalGradient(listOf(c.surfaceRaised, c.surfaceRaised))
-    else Brush.verticalGradient(listOf(lerp(Color.White, Color(0xFFE2E2E2), 0.6f * p), lerp(Color(0xFFE6E6E6), Color(0xFFD4D4D4), p)))
+    val k = Pz.controls
+    val shadowScale = Pz.materials.shadowScale
+    val fill = if (!enabled) Brush.verticalGradient(listOf(k.disabledFill, k.disabledFill))
+    else Brush.verticalGradient(listOf(lerp(k.keyFill[0], k.keyFillPressed[0], p), lerp(k.keyFill[1], k.keyFillPressed[1], p)))
     Box(
         modifier
             .heightIn(min = 52.dp)
             .pressTransform(p)
-            .shadow(if (enabled) (6 * (1f - 0.8f * p)).dp else 0.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .shadow(if (enabled) (6 * shadowScale * (1f - 0.8f * p)).dp else 0.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .background(fill, shape)
-            .border(0.75.dp, Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.18f))), shape)
+            .border(0.75.dp, Brush.verticalGradient(k.keyEdge), shape)
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.md),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) Color(0xFF0A0A0A) else c.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) k.keyContent else k.disabledContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -166,7 +167,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
             .heightIn(min = 48.dp)
             .pressTransform(p)
             .pzSurface(if (enabled) Elevation.Raised else Elevation.Flat, shape, pressed = p)
-            .then(if (enabled) Modifier else Modifier.border(0.75.dp, Pz.colors.divider, shape))
+            .then(if (enabled) Modifier.border(0.75.dp, Pz.controls.secondaryBorder, shape) else Modifier.border(0.75.dp, Pz.colors.divider, shape))
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.md),
         contentAlignment = Alignment.Center,
@@ -175,25 +176,24 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     }
 }
 
-/** Light brushed silver for selected controls: fine horizontal banding with a bright centre. */
-val SilverBrush = Brush.horizontalGradient(listOf(Color(0xFFDCDCDC), Color(0xFFF4F4F4), Color(0xFFE2E2E2), Color(0xFFF7F7F7), Color(0xFFD8D8D8)))
-
-/** Selected chips are white keys; unselected sit as small raised pills. */
+/** Selected chips are keys (silver in dark, black in light); unselected sit as small raised pills. */
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(Radii.pill)
+    val k = Pz.controls
     Box(
         modifier
             .tactileClickable(role = Role.Checkbox, onClick = onClick)
+            .semantics { stateDescription = if (selected) "Selected" else "Not selected" }
             .then(
-                if (selected) Modifier.shadow(3.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-                    .background(SilverBrush, shape)
-                    .border(0.75.dp, Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.18f))), shape)
-                else Modifier.pzSurface(Elevation.Raised, shape),
+                if (selected) Modifier.shadow((3 * Pz.materials.shadowScale).dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                    .background(k.selectedFill, shape)
+                    .border(0.75.dp, Brush.verticalGradient(k.keyEdge), shape)
+                else Modifier.pzSurface(Elevation.Raised, shape).border(0.75.dp, k.secondaryBorder, shape),
             )
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(text, style = Pz.type.bodySmall, color = if (selected) Color(0xFF0A0A0A) else Pz.colors.primary)
+        Text(text, style = Pz.type.bodySmall, color = if (selected) k.keyContent else Pz.colors.primary)
     }
 }
 
@@ -255,18 +255,23 @@ fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subt
     }
 }
 
-/** Inset track with a raised knob that travels on the shared spring. */
+/** Inset track with a raised knob that travels on the shared spring. Colours come from [Pz.controls]. */
 @Composable
 fun PzSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     val travel by animateFloatAsState(if (checked) 1f else 0f, Tactile.spring(), label = "switch")
     val track = RoundedCornerShape(Radii.pill)
-    val on = Pz.colors.primary
+    val k = Pz.controls
+    // Dark dims the whole switch when disabled (state still visible); light swaps to flat disabled colours.
+    val disabledColours = !enabled && k.switchDisabledAlpha >= 1f
+    val trackColor = if (disabledColours) k.switchTrackDisabled else lerp(k.switchTrackOff, k.switchTrackOn, travel)
+    val thumb = if (disabledColours) k.switchThumbDisabled
+    else listOf(lerp(k.switchThumbOff[0], k.switchThumbOn[0], travel), lerp(k.switchThumbOff[1], k.switchThumbOn[1], travel))
     Box(
         Modifier
             .size(width = 48.dp, height = 28.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .graphicsLayer { alpha = if (enabled) 1f else k.switchDisabledAlpha }
             .pzSurface(Elevation.Inset, track)
-            .background(on.copy(alpha = 0.9f * travel), track)
+            .background(trackColor, track)
             .tactileClickable(enabled = enabled, role = Role.Switch, pressedScale = 0.96f) { onChange(!checked) }
             .semantics { stateDescription = if (checked) "On" else "Off" }
             .padding(3.dp),
@@ -276,7 +281,7 @@ fun PzSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = t
                 .graphicsLayer { translationX = 20.dp.toPx() * travel }
                 .size(22.dp)
                 .shadow(3.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-                .background(Brush.verticalGradient(listOf(lerp(Color(0xFF3A3A3A), Color(0xFF111111), travel), lerp(Color(0xFF242424), Color(0xFF050505), travel))), CircleShape)
+                .background(Brush.verticalGradient(thumb), CircleShape)
                 .border(0.75.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.25f), Color.Transparent)), CircleShape),
         )
     }
@@ -284,13 +289,14 @@ fun PzSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = t
 
 /** Horizontal bar with depth: an inset groove and a fill lit along its top edge. */
 @Composable
-fun MonoBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = Pz.colors.primary, brushed: Boolean = false) {
+fun MonoBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = Pz.controls.progressFill, brushed: Boolean = false) {
     val m = Pz.materials
+    val trackColor = Pz.controls.progressTrack
     Canvas(modifier.fillMaxWidth().height(height + 2.dp)) {
         val h = height.toPx()
         val top = (size.height - h) / 2
         val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
-        drawRoundRect(m.inset, Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, h), r)
+        drawRoundRect(trackColor, Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, h), r)
         drawLine(m.edgeShade, Offset(h / 2, top + 0.5f), Offset(size.width - h / 2, top + 0.5f), 1f)
         if (fraction > 0f) {
             val w = (size.width * fraction.coerceIn(0.01f, 1f)).coerceAtLeast(h)

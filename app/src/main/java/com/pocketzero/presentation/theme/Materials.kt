@@ -58,6 +58,10 @@ data class PzMaterials(
     val paper: Color,
     val paperShade: Color,
     val engraveHighlight: Color,
+    /** Full hairline around raised surfaces (light theme: white cards need a visible edge on the off-white page). */
+    val outline: Color,
+    /** Multiplies every surface shadow; the light theme keeps shadows restrained. */
+    val shadowScale: Float,
 )
 
 val DarkMaterials = PzMaterials(
@@ -75,26 +79,124 @@ val DarkMaterials = PzMaterials(
     paper = Color(0xFFEDEBE6),
     paperShade = Color(0xFFCFCBC3),
     engraveHighlight = Color.White.copy(alpha = 0.10f),
+    outline = Color.Transparent,
+    shadowScale = 1f,
 )
 
 val LightMaterials = PzMaterials(
+    // White cards on a warm off-white page: a hairline outline and a short shadow, almost no gradient.
     raisedTop = Color(0xFFFFFFFF),
-    raisedBottom = Color(0xFFF3F3F0),
+    raisedBottom = Color(0xFFFBFBF9),
     floatingTop = Color(0xFFFFFFFF),
-    floatingBottom = Color(0xFFF0F0EC),
-    inset = Color(0xFFE9E9E5),
+    floatingBottom = Color(0xFFF9F9F7),
+    inset = Color(0xFFEAEAE6),
     edgeLight = Color.White,
-    edgeShade = Color.Black.copy(alpha = 0.08f),
-    smoked = Color.Black.copy(alpha = 0.03f),
-    grainAlpha = 0.03f,
-    shadow = Color.Black.copy(alpha = 0.35f),
-    brushed = listOf(Color(0xFFD8D8D5), Color(0xFFEAEAE7), Color(0xFFD2D2CF), Color(0xFFE4E4E1), Color(0xFFD9D9D6)),
+    edgeShade = Color.Black.copy(alpha = 0.10f),
+    // Overlays read as white paper in light mode (a grey film on the off-white page looked muddy).
+    smoked = Color.White.copy(alpha = 0.75f),
+    grainAlpha = 0.02f,
+    shadow = Color.Black.copy(alpha = 0.30f),
+    // Metallic silver: dark enough to read against white cards and light tracks.
+    brushed = listOf(Color(0xFFBEBEB9), Color(0xFFD7D7D2), Color(0xFFB9B9B4), Color(0xFFD0D0CB), Color(0xFFC3C3BE)),
     paper = Color(0xFFF7F5F0),
     paperShade = Color(0xFFDAD6CE),
     engraveHighlight = Color.White.copy(alpha = 0.9f),
+    outline = Color(0xFFE2E2DE),
+    shadowScale = 0.5f,
 )
 
 val LocalPzMaterials = staticCompositionLocalOf { DarkMaterials }
+
+/**
+ * Colours for interactive controls and data graphics. Every button, switch, segment, chip, bar and track reads these,
+ * so the two themes differ only here: dark keeps white/silver keys on graphite, light uses black keys on white.
+ */
+@Immutable
+data class PzControls(
+    /** Primary button fill, top to bottom, at rest and fully pressed (pressed is darker on top: it reads as sunk). */
+    val keyFill: List<Color>,
+    val keyFillPressed: List<Color>,
+    /** Selected segment and selected chip. */
+    val selectedFill: Brush,
+    /** Bevel around keys and selected controls, top to bottom. */
+    val keyEdge: List<Color>,
+    /** Text and icons on a key or selected control. */
+    val keyContent: Color,
+    val disabledFill: Color,
+    val disabledContent: Color,
+    /** Extra hairline for secondary buttons and unselected chips (transparent in dark, where the bevel suffices). */
+    val secondaryBorder: Color,
+    val switchTrackOn: Color,
+    val switchTrackOff: Color,
+    val switchTrackDisabled: Color,
+    val switchThumbOn: List<Color>,
+    val switchThumbOff: List<Color>,
+    val switchThumbDisabled: List<Color>,
+    /** Alpha for a whole disabled switch (dark dims it; light uses explicit disabled colours). */
+    val switchDisabledAlpha: Float,
+    /** Chart bars: the active/selected bar, the other bars, and the empty groove behind them. Left-to-right stops. */
+    val barActive: List<Color>,
+    val barInactive: List<Color>,
+    val barSpecular: Color,
+    val chartTrack: Color,
+    /** Progress indicators: fill and empty track. */
+    val progressFill: Color,
+    val progressTrack: Color,
+)
+
+/** Light brushed silver for selected controls in dark mode: fine horizontal banding with a bright centre. */
+val SilverBrush = Brush.horizontalGradient(listOf(Color(0xFFDCDCDC), Color(0xFFF4F4F4), Color(0xFFE2E2E2), Color(0xFFF7F7F7), Color(0xFFD8D8D8)))
+
+val DarkControls = PzControls(
+    keyFill = listOf(Color.White, Color(0xFFE6E6E6)),
+    keyFillPressed = listOf(lerpColor(Color.White, Color(0xFFE2E2E2), 0.6f), Color(0xFFD4D4D4)),
+    selectedFill = SilverBrush,
+    keyEdge = listOf(Color.White, Color.Black.copy(alpha = 0.18f)),
+    keyContent = Color(0xFF0A0A0A),
+    disabledFill = DarkPz.surfaceRaised,
+    disabledContent = DarkPz.tertiary,
+    secondaryBorder = Color.Transparent,
+    switchTrackOn = DarkPz.primary.copy(alpha = 0.9f),
+    switchTrackOff = Color.Transparent,
+    switchTrackDisabled = Color.Transparent,
+    switchThumbOn = listOf(Color(0xFF111111), Color(0xFF050505)),
+    switchThumbOff = listOf(Color(0xFF3A3A3A), Color(0xFF242424)),
+    switchThumbDisabled = listOf(Color(0xFF3A3A3A), Color(0xFF242424)),
+    switchDisabledAlpha = 0.4f,
+    barActive = listOf(Color(0xFF9E9E9E), Color.White, Color(0xFFE2E2E2), Color(0xFF8C8C8C)),
+    barInactive = listOf(Color(0xFF2B2B2B), lerpColor(Color(0xFF3A3A3A), Color.White, 0.25f), Color(0xFF353535), Color(0xFF262626)),
+    barSpecular = Color.White.copy(alpha = 0.35f),
+    chartTrack = DarkMaterials.inset,
+    progressFill = DarkPz.primary,
+    progressTrack = DarkMaterials.inset,
+)
+
+val LightControls = PzControls(
+    keyFill = listOf(Color(0xFF2A2A2A), Color(0xFF0A0A0A)),
+    keyFillPressed = listOf(Color(0xFF000000), Color(0xFF161616)),
+    selectedFill = Brush.verticalGradient(listOf(Color(0xFF262626), Color(0xFF080808))),
+    keyEdge = listOf(Color.White.copy(alpha = 0.16f), Color.Black.copy(alpha = 0.5f)),
+    keyContent = Color.White,
+    disabledFill = Color(0xFFE3E3DF),
+    disabledContent = Color(0xFF8C8C88),
+    secondaryBorder = Color(0xFFD6D6D1),
+    switchTrackOn = Color(0xFF0A0A0A),
+    switchTrackOff = Color(0xFFC2C2BD),
+    switchTrackDisabled = Color(0xFFE0E0DC),
+    switchThumbOn = listOf(Color.White, Color(0xFFF1F1EE)),
+    switchThumbOff = listOf(Color.White, Color(0xFFF1F1EE)),
+    switchThumbDisabled = listOf(Color(0xFFF7F7F5), Color(0xFFF0F0ED)),
+    switchDisabledAlpha = 1f,
+    // Active bar: near-black cylinder. Others: silver-grey #D5D5D0 with a soft turned-metal highlight.
+    barActive = listOf(Color(0xFF050505), Color(0xFF3A3A3A), Color(0xFF1A1A1A), Color(0xFF050505)),
+    barInactive = listOf(Color(0xFFBDBDB8), Color(0xFFD5D5D0), Color(0xFFCBCBC6), Color(0xFFB6B6B1)),
+    barSpecular = Color.White.copy(alpha = 0.22f),
+    chartTrack = Color(0xFFF0F0EC),
+    progressFill = Color(0xFF050505),
+    progressTrack = Color(0xFFE4E4E0),
+)
+
+val LocalPzControls = staticCompositionLocalOf { DarkControls }
 
 object Tactile {
     /** One spring for every physical response: settles quickly, overshoot barely perceptible. */
@@ -143,10 +245,11 @@ fun Modifier.pzSurface(
         Elevation.Raised, Elevation.Floating -> {
             val top = if (elevation == Elevation.Floating) m.floatingTop else m.raisedTop
             val bottom = if (elevation == Elevation.Floating) m.floatingBottom else m.raisedBottom
-            val shadow = Tactile.shadowFor(elevation) * (1f - 0.75f * pressed)
+            val shadow = Tactile.shadowFor(elevation) * m.shadowScale * (1f - 0.75f * pressed)
             Modifier
                 .shadow(shadow, shape, ambientColor = m.shadow, spotColor = m.shadow)
                 .background(Brush.verticalGradient(listOf(lerpColor(top, bottom, 0.35f * pressed), bottom)), shape)
+                .then(if (m.outline.alpha > 0f) Modifier.border(0.75.dp, m.outline, shape) else Modifier)
                 .border(
                     0.75.dp,
                     Brush.verticalGradient(listOf(m.edgeLight.copy(alpha = m.edgeLight.alpha * (1f - 0.5f * pressed)), Color.Transparent, m.edgeShade)),
@@ -161,6 +264,7 @@ fun Modifier.pzSurface(
 fun Modifier.smoked(shape: Shape): Modifier = composed {
     val m = LocalPzMaterials.current
     background(m.smoked, shape).border(0.75.dp, Brush.verticalGradient(listOf(m.edgeLight, Color.Transparent)), shape)
+        .then(if (m.outline.alpha > 0f) Modifier.border(0.75.dp, m.outline, shape) else Modifier)
 }
 
 /** Brushed metal: only for thin details (rails, tracks). */

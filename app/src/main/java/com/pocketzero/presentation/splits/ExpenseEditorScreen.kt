@@ -219,7 +219,7 @@ fun ExpenseEditorScreen(
                             Text(g.name, style = Pz.type.body, color = if (allowed) Pz.colors.primary else Pz.colors.tertiary)
                             Text(g.currency + if (!allowed) " · payment is in ${s.source?.currency}" else "", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
                         }
-                        if (g.id == s.groupId) AppIcon("check", size = 18.dp, color = Pz.colors.income)
+                        if (g.id == s.groupId) AppIcon("check", size = 18.dp, color = Pz.colors.primary)
                     }
                 }
                 Spacer(Modifier.height(Spacing.md))
@@ -241,7 +241,7 @@ fun ExpenseEditorScreen(
                         Avatar(f.initials, size = 32.dp)
                         Spacer(Modifier.width(12.dp))
                         Text(f.name, style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
-                        if (f.id in s.people) AppIcon("check", size = 18.dp, color = Pz.colors.income)
+                        if (f.id in s.people) AppIcon("check", size = 18.dp, color = Pz.colors.primary)
                     }
                 }
                 PrimaryButton("Done", close, Modifier.fillMaxWidth().padding(Spacing.screen))
