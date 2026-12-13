@@ -23,6 +23,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pocketzero.presentation.theme.Pz
+import com.pocketzero.presentation.theme.Elevation
+import com.pocketzero.presentation.theme.Tactile
+import com.pocketzero.presentation.theme.pzSurface
+import com.pocketzero.presentation.theme.tactileClickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import com.pocketzero.presentation.theme.Radii
 import com.pocketzero.utils.Formatters
 import kotlin.math.abs
@@ -38,28 +48,35 @@ fun Avatar(initials: String, modifier: Modifier = Modifier, size: Dp = 36.dp, hi
     }
 }
 
-/** Round icon tile used for groups. */
+/** Round icon stamp: a small raised disc. */
 @Composable
 fun IconTile(icon: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    Box(modifier.size(size).background(Pz.colors.surfaceRaised, RoundedCornerShape(Radii.pill)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).pzSurface(Elevation.Raised, RoundedCornerShape(Radii.pill)), contentAlignment = Alignment.Center) {
         AppIcon(icon, size = size * 0.48f)
     }
 }
 
-/** Pill-shaped segmented control (Groups | Friends, Expenses | Balances | Members). */
+/** Segmented control: an inset track with a raised thumb that glides on the shared spring. */
 @Composable
 fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().border(0.75.dp, Pz.colors.divider, RoundedCornerShape(Radii.pill)).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        options.forEachIndexed { i, label ->
-            val bg by animateColorAsState(if (i == selected) Pz.colors.primary else Color.Transparent, label = "seg")
-            val fg by animateColorAsState(if (i == selected) Pz.colors.background else Pz.colors.secondary, label = "segfg")
-            Box(
-                Modifier.weight(1f).background(bg, RoundedCornerShape(Radii.pill)).clickable(role = Role.Tab) { onSelect(i) }.padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label, style = Pz.type.bodySmall, color = fg) }
+    val pos by animateFloatAsState(selected.toFloat(), Tactile.spring(), label = "seg")
+    val shape = RoundedCornerShape(Radii.pill)
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().pzSurface(Elevation.Inset, shape).padding(3.dp)) {
+        val segW = maxWidth / options.size
+        Box(
+            Modifier.width(segW).height(36.dp)
+                .graphicsLayer { translationX = segW.toPx() * pos }
+                .shadow(4.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White, Color(0xFFE4E4E4))), shape),
+        )
+        Row(Modifier.fillMaxWidth().height(36.dp)) {
+            options.forEachIndexed { i, label ->
+                val fg by animateColorAsState(if (i == selected) Color(0xFF0A0A0A) else Pz.colors.secondary, label = "segfg")
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().tactileClickable(role = Role.Tab, pressedScale = 0.97f) { onSelect(i) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, style = Pz.type.bodySmall, color = fg) }
+            }
         }
     }
 }

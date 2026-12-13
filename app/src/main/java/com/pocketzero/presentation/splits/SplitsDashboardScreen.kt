@@ -48,6 +48,16 @@ import com.pocketzero.presentation.components.animatedMinor
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Radii
 import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.presentation.theme.Elevation
+import com.pocketzero.presentation.theme.Tactile
+import com.pocketzero.presentation.theme.pzSurface
+import com.pocketzero.presentation.theme.tactileClickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import com.pocketzero.utils.Formatters
 
 interface SplitsNav {
@@ -123,13 +133,13 @@ fun SplitsDashboardScreen(vm: SplitsViewModel, nav: SplitsNav) {
 private fun Summary(o: Overview, currency: String) {
     val owe = animatedMinor(o.youOwe)
     val owed = animatedMinor(o.youAreOwed)
-    Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.lg).fillMaxWidth().border(0.75.dp, Pz.colors.divider, RoundedCornerShape(Radii.md))) {
+    Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.lg).fillMaxWidth().pzSurface(Elevation.Floating, RoundedCornerShape(18.dp), grain = true)) {
         Row(Modifier.fillMaxWidth().padding(Spacing.md)) {
             Column(Modifier.weight(1f)) {
                 Text("You owe", style = Pz.type.bodySmall, color = Pz.colors.secondary)
                 Text(Formatters.money(owe, currency), style = Pz.type.monoLarge, color = if (o.youOwe > 0) Pz.colors.expense else Pz.colors.primary)
             }
-            Box(Modifier.width(0.75.dp).height(44.dp).padding(vertical = 2.dp).border(0.75.dp, Pz.colors.divider))
+            Box(Modifier.width(2.dp).height(44.dp).background(Brush.horizontalGradient(listOf(Pz.materials.edgeShade, Pz.materials.edgeLight))))
             Column(Modifier.weight(1f).padding(start = Spacing.md)) {
                 Text("You are owed", style = Pz.type.bodySmall, color = Pz.colors.secondary)
                 Text(Formatters.money(owed, currency), style = Pz.type.monoLarge, color = if (o.youAreOwed > 0) Pz.colors.income else Pz.colors.primary)
@@ -146,7 +156,7 @@ private fun Summary(o: Overview, currency: String) {
 @Composable
 private fun QuickAction(icon: String, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.border(0.75.dp, Pz.colors.divider, RoundedCornerShape(Radii.md)).clickable(onClick = onClick).padding(vertical = 12.dp),
+        modifier.tactileClickable(onClick = onClick).pzSurface(Elevation.Raised, RoundedCornerShape(14.dp)).padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         AppIcon(icon, size = 20.dp)
@@ -177,20 +187,45 @@ private fun androidx.compose.foundation.lazy.LazyListScope.groupList(s: SplitsSn
     }
 }
 
+/** A compact membership card: raised and grained, with a brushed edge strip and an embossed emblem. */
 @Composable
 fun GroupListRow(r: GroupRow, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.screen, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconTile(r.group.icon)
+    val shape = RoundedCornerShape(16.dp)
+    val strip = Pz.materials.brushed
+    Row(
+        Modifier
+            .padding(horizontal = Spacing.screen, vertical = 6.dp)
+            .fillMaxWidth()
+            .tactileClickable(pressedScale = Tactile.CARD_PRESSED_SCALE, onClick = onClick)
+            .pzSurface(Elevation.Raised, shape, grain = true)
+            .drawBehind {
+                // Brushed strip on the leading edge, like the stripe on a membership card.
+                drawRect(
+                    Brush.verticalGradient(strip),
+                    topLeft = androidx.compose.ui.geometry.Offset(0f, 14.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height - 28.dp.toPx()),
+                )
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Emblem(r.group.icon)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(r.group.name, style = Pz.type.body, color = if (r.group.archived) Pz.colors.secondary else Pz.colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${r.memberCount} members · ${Formatters.money(r.totalMinor, r.group.currency, decimals = false)}", style = Pz.type.bodySmall, color = Pz.colors.secondary)
+            Text(r.group.name, style = Pz.type.title.copy(fontFamily = Pz.type.hero.fontFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
+                color = if (r.group.archived) Pz.colors.secondary else Pz.colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${r.memberCount} MEMBERS · ${Formatters.money(r.totalMinor, r.group.currency, decimals = false)}", style = Pz.type.label.copy(fontSize = 10.sp), color = Pz.colors.secondary)
         }
         BalanceLine(r.myNet, r.group.currency)
-        Spacer(Modifier.width(4.dp))
-        AppIcon("chevron", size = 18.dp, color = Pz.colors.tertiary)
     }
+}
 
+/** Embossed emblem: an inset disc with the group's icon, lit from above. */
+@Composable
+fun Emblem(icon: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    Box(Modifier.size(size).pzSurface(Elevation.Inset, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+        AppIcon(icon, size = size * 0.46f)
+    }
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.friendList(s: SplitsSnapshot, currency: String, nav: SplitsNav, onAdd: () -> Unit) {

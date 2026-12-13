@@ -33,14 +33,20 @@ import com.pocketzero.presentation.theme.Pz
  * figure always fits on one line without a separate autosize pass.
  */
 @Composable
-fun HeroFigure(text: String, modifier: Modifier = Modifier, color: Color = Pz.colors.primary, maxSize: TextUnit = 56.sp) {
+fun HeroFigure(text: String, modifier: Modifier = Modifier, color: Color = Pz.colors.primary, maxSize: TextUnit = 56.sp, engraved: Boolean = false) {
     val size = when {
         text.length <= 9 -> maxSize
         text.length <= 12 -> maxSize * 0.85f
         text.length <= 15 -> maxSize * 0.72f
         else -> maxSize * 0.6f
     }
-    Text(text, style = Pz.type.hero.copy(fontSize = size, lineHeight = size * 1.1f), color = color, maxLines = 1, overflow = TextOverflow.Clip, modifier = modifier)
+    // Engraved: printed ink (slightly warm off-white) with a faint light catch along the lower edge, like letterpress.
+    val style = if (engraved) Pz.type.hero.copy(
+        fontSize = size, lineHeight = size * 1.1f,
+        shadow = androidx.compose.ui.graphics.Shadow(Pz.materials.engraveHighlight, androidx.compose.ui.geometry.Offset(0f, 2.5f), 0f),
+    ) else Pz.type.hero.copy(fontSize = size, lineHeight = size * 1.1f)
+    val ink = if (engraved && color == Pz.colors.primary && Pz.colors.isDark) Color(0xFFF3F1EC) else color
+    Text(text, style = style, color = ink, maxLines = 1, overflow = TextOverflow.Clip, modifier = modifier)
 }
 
 /** The app wordmark: set in the serif display face. */

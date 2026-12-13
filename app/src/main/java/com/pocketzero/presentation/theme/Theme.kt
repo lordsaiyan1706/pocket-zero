@@ -114,6 +114,7 @@ val LocalPzType = staticCompositionLocalOf { DefaultPzType }
 object Pz {
     val colors: PzColors @Composable get() = LocalPzColors.current
     val type: PzType @Composable get() = LocalPzType.current
+    val materials: PzMaterials @Composable get() = LocalPzMaterials.current
 }
 
 @Composable
@@ -140,7 +141,7 @@ fun PocketZeroTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Compos
             onSecondaryContainer = c.primary,
         )
     }
-    CompositionLocalProvider(LocalPzColors provides c, LocalPzType provides DefaultPzType) {
+    CompositionLocalProvider(LocalPzColors provides c, LocalPzType provides DefaultPzType, LocalPzMaterials provides if (darkTheme) DarkMaterials else LightMaterials) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

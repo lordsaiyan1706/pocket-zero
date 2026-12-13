@@ -44,6 +44,14 @@ import com.pocketzero.presentation.components.animatedMinor
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Radii
 import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.presentation.theme.Elevation
+import com.pocketzero.presentation.theme.Tactile
+import com.pocketzero.presentation.theme.brushedBrush
+import com.pocketzero.presentation.theme.pzSurface
+import com.pocketzero.presentation.theme.tactileClickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import com.pocketzero.utils.Formatters
 import kotlin.math.abs
 
@@ -121,14 +129,16 @@ private fun SpendHero(ui: HomeUiState) {
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(top = Spacing.xl)) {
         SectionLabel("Total spent this month")
         Spacer(Modifier.height(Spacing.sm))
-        HeroFigure(Formatters.money(shown, ui.currency))
+        HeroFigure(Formatters.money(shown, ui.currency), engraved = true)
         Spacer(Modifier.height(Spacing.lg))
-        Row(Modifier.fillMaxWidth()) {
-            Stat("Income", Formatters.money(ui.month?.incomeMinor ?: 0, ui.currency), Modifier.weight(1f), color = Pz.colors.income)
-            Stat("Expenses", Formatters.money(ui.month?.grossExpenseMinor ?: 0, ui.currency), Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().pzSurface(Elevation.Raised, RoundedCornerShape(14.dp), grain = true).padding(vertical = 14.dp)) {
+            Stat("Income", Formatters.money(ui.month?.incomeMinor ?: 0, ui.currency), Modifier.weight(1f).padding(start = Spacing.md), color = Pz.colors.income)
+            BevelDivider()
+            Stat("Expenses", Formatters.money(ui.month?.grossExpenseMinor ?: 0, ui.currency), Modifier.weight(1f).padding(start = Spacing.md))
             ui.budgetMinor?.let { budget ->
                 val left = budget - spent
-                Stat(if (left >= 0) "Budget left" else "Over budget", Formatters.money(abs(left), ui.currency), Modifier.weight(1f), color = if (left >= 0) Pz.colors.primary else Pz.colors.expense)
+                BevelDivider()
+                Stat(if (left >= 0) "Budget left" else "Over budget", Formatters.money(abs(left), ui.currency), Modifier.weight(1f).padding(start = Spacing.md), color = if (left >= 0) Pz.colors.primary else Pz.colors.expense)
             }
         }
         ui.estimatedBalanceMinor?.let { bal ->
@@ -157,6 +167,16 @@ private fun SpendHero(ui: HomeUiState) {
     }
 }
 
+/** A vertical groove: shade then light, as if cut into the surface. */
+@Composable
+private fun BevelDivider() {
+    val m = Pz.materials
+    Canvas(Modifier.width(2.dp).height(36.dp)) {
+        drawLine(m.edgeShade, androidx.compose.ui.geometry.Offset(0.5f, 0f), androidx.compose.ui.geometry.Offset(0.5f, size.height), 1f)
+        drawLine(m.edgeLight, androidx.compose.ui.geometry.Offset(1.5f, 0f), androidx.compose.ui.geometry.Offset(1.5f, size.height), 1f)
+    }
+}
+
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier, color: androidx.compose.ui.graphics.Color = Pz.colors.primary) {
     Column(modifier) {
@@ -173,12 +193,12 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
             .padding(horizontal = Spacing.screen)
             .padding(top = Spacing.lg)
             .fillMaxWidth()
-            .border(0.75.dp, Pz.colors.divider, RoundedCornerShape(Radii.md))
-            .clickable(onClick = onClick)
+            .tactileClickable(pressedScale = Tactile.CARD_PRESSED_SCALE, onClick = onClick)
+            .pzSurface(Elevation.Raised, RoundedCornerShape(14.dp))
             .padding(Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PulseDot(Pz.colors.accent, size = 6.dp, pulsing = false)
+        StatusLight(Pz.colors.accent, pulsing = false)
         Spacer(Modifier.width(Spacing.md))
         Text(
             if (count == 1) "1 transaction needs a quick look" else "$count transactions need a quick look",
@@ -217,48 +237,62 @@ private fun Breakdown(ui: HomeUiState) {
 @Composable
 private fun AutomationCard(a: AutomationUi, onOpen: () -> Unit) {
     val c = Pz.colors
+    val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier
             .padding(horizontal = Spacing.screen)
             .padding(top = Spacing.lg)
             .fillMaxWidth()
-            .border(0.75.dp, c.divider, RoundedCornerShape(Radii.md))
-            .clickable(onClick = onOpen)
-            .padding(Spacing.md),
+            .tactileClickable(pressedScale = Tactile.CARD_PRESSED_SCALE, onClick = onOpen)
+            .pzSurface(Elevation.Floating, shape, grain = true),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PulseDot(if (a.active) c.income else c.accent, size = 7.dp, pulsing = a.active)
-            Spacer(Modifier.width(10.dp))
+        // Brushed-metal rail along the top edge.
+        Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(2.dp).background(brushedBrush(), RoundedCornerShape(1.dp)))
+        Column(Modifier.padding(Spacing.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusLight(if (a.active) c.income else c.accent, pulsing = a.active)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    when {
+                        !a.accessGranted -> "AUTOMATION OFF"
+                        !a.enabled -> "AUTOMATION PAUSED"
+                        else -> "AUTOMATION ACTIVE"
+                    },
+                    style = Pz.type.label, color = c.primary, modifier = Modifier.weight(1f),
+                )
+                AnimatedVisibility(a.processing) { ProgressLine() }
+            }
+            Spacer(Modifier.height(6.dp))
             Text(
                 when {
-                    !a.accessGranted -> "AUTOMATION OFF"
-                    !a.enabled -> "AUTOMATION PAUSED"
-                    else -> "AUTOMATION ACTIVE"
+                    !a.accessGranted -> "Notification access is off. Tap to turn on automatic capture."
+                    !a.enabled -> "Capture is paused. Tap to resume."
+                    a.processing -> "Reading a new notification…"
+                    else -> "Listening for transaction notifications."
                 },
-                style = Pz.type.label, color = c.primary, modifier = Modifier.weight(1f),
+                style = Pz.type.bodySmall, color = c.secondary,
             )
-            AnimatedVisibility(a.processing) { ProgressLine() }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            when {
-                !a.accessGranted -> "Notification access is off. Tap to turn on automatic capture."
-                !a.enabled -> "Capture is paused. Tap to resume."
-                a.processing -> "Reading a new notification…"
-                else -> "Listening for transaction notifications."
-            },
-            style = Pz.type.bodySmall, color = c.secondary,
-        )
-        if (a.accessGranted) {
-            Spacer(Modifier.height(Spacing.md))
-            ThinDivider()
-            Spacer(Modifier.height(Spacing.md))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                MiniStat("Captured", a.capturedThisMonth.toString())
-                MiniStat("Duplicates stopped", a.duplicatesPrevented.toString())
-                MiniStat("Last", a.lastDetectionAt?.let { Formatters.ago(it) } ?: "—")
+            if (a.accessGranted) {
+                Spacer(Modifier.height(Spacing.md))
+                // Stats sit in an inset tray.
+                Row(
+                    Modifier.fillMaxWidth().pzSurface(Elevation.Inset, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    MiniStat("Captured", a.capturedThisMonth.toString())
+                    MiniStat("Duplicates stopped", a.duplicatesPrevented.toString())
+                    MiniStat("Last", a.lastDetectionAt?.let { Formatters.ago(it) } ?: "—")
+                }
             }
         }
+    }
+}
+
+/** A small indicator light seated in an inset socket. */
+@Composable
+private fun StatusLight(color: androidx.compose.ui.graphics.Color, pulsing: Boolean) {
+    Box(Modifier.size(14.dp).pzSurface(Elevation.Inset, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+        PulseDot(color, size = 7.dp, pulsing = pulsing)
     }
 }
 

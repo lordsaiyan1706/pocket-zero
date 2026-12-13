@@ -67,6 +67,13 @@ import com.pocketzero.presentation.settings.PzDialog
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Radii
 import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.presentation.theme.Elevation
+import com.pocketzero.presentation.theme.brushedBrush
+import com.pocketzero.presentation.theme.pzSurface
+import com.pocketzero.presentation.theme.tactileClickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.unit.sp
 import com.pocketzero.utils.Formatters
 import java.time.Instant
 import java.time.ZoneId
@@ -94,13 +101,8 @@ fun GroupDetailScreen(vm: SplitsViewModel, groupId: String, nav: SplitsNav) {
         LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconTile(g.icon, size = 56.dp)
-                    Spacer(Modifier.height(Spacing.sm))
-                    Text(g.name, style = Pz.type.display, color = Pz.colors.primary, textAlign = TextAlign.Center)
-                    Text("${members.size} members · ${Formatters.money(total, g.currency, false)} total" + if (g.archived) " · archived" else "", style = Pz.type.bodySmall, color = Pz.colors.secondary)
-                    Spacer(Modifier.height(4.dp))
-                    BalanceLine(s.groupNets(groupId)[s.me?.id] ?: 0, g.currency)
-                    Spacer(Modifier.height(Spacing.md))
+                    MembershipCard(g, members.size, total, s.groupNets(groupId)[s.me?.id] ?: 0)
+                    Spacer(Modifier.height(Spacing.lg))
                     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen), horizontalArrangement = Arrangement.SpaceEvenly) {
                         RoundAction("plus", "Add") { nav.addExpense(groupId = groupId) }
                         RoundAction("swap", "Settle up") { nav.settle(groupId = groupId) }
@@ -120,10 +122,41 @@ fun GroupDetailScreen(vm: SplitsViewModel, groupId: String, nav: SplitsNav) {
     }
 }
 
+/** The group as a premium physical card (credit-card proportions): name, members, total, your balance, emblem. */
+@Composable
+private fun MembershipCard(g: SplitGroup, members: Int, total: Long, myNet: Long) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.padding(horizontal = Spacing.screen).fillMaxWidth().aspectRatio(1.75f)
+            .pzSurface(Elevation.Floating, shape, grain = true)
+            .padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(g.kind.label.uppercase() + if (g.archived) " · ARCHIVED" else "", style = Pz.type.label.copy(fontSize = 10.sp), color = Pz.colors.secondary)
+                Spacer(Modifier.height(4.dp))
+                Text(g.name, style = Pz.type.display, color = Pz.colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Emblem(g.icon, 44.dp)
+        }
+        Spacer(Modifier.weight(1f))
+        // Brushed rule, like the foil line on a card.
+        Box(Modifier.fillMaxWidth().height(1.5.dp).background(brushedBrush()))
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Text("$members MEMBERS", style = Pz.type.label.copy(fontSize = 10.sp), color = Pz.colors.secondary)
+                Text(Formatters.money(total, g.currency, false) + " total", style = Pz.type.mono, color = Pz.colors.primary)
+            }
+            BalanceLine(myNet, g.currency, style = Pz.type.body)
+        }
+    }
+}
+
 @Composable
 private fun RoundAction(icon: String, label: String, onClick: () -> Unit) {
-    Column(Modifier.clickable(onClick = onClick).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(44.dp).border(0.75.dp, Pz.colors.divider, RoundedCornerShape(Radii.pill)), contentAlignment = Alignment.Center) { AppIcon(icon, size = 20.dp) }
+    Column(Modifier.tactileClickable(onClick = onClick).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(46.dp).pzSurface(Elevation.Raised, RoundedCornerShape(Radii.pill)), contentAlignment = Alignment.Center) { AppIcon(icon, size = 20.dp) }
         Spacer(Modifier.height(4.dp))
         Text(label, style = Pz.type.bodySmall, color = Pz.colors.primary)
     }

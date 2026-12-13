@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -51,6 +52,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.stateDescription
+import com.pocketzero.presentation.theme.Elevation
+import com.pocketzero.presentation.theme.Tactile
+import com.pocketzero.presentation.theme.pressTransform
+import com.pocketzero.presentation.theme.pzSurface
+import com.pocketzero.presentation.theme.rememberPress
+import com.pocketzero.presentation.theme.tactileClickable
 import com.pocketzero.domain.categorization.CategoryIds
 import com.pocketzero.domain.models.Category
 import com.pocketzero.domain.models.ReviewStatus
@@ -96,7 +110,7 @@ fun IconAction(icon: String, description: String, onClick: () -> Unit, modifier:
         modifier
             .size(40.dp)
             .clip(RoundedCornerShape(Radii.pill))
-            .clickable(role = Role.Button, onClick = onClick)
+            .tactileClickable(pressedScale = 0.9f, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) { AppIcon(icon, size = 22.dp, color = color) }
@@ -118,30 +132,41 @@ fun animatedMinor(target: Long, durationMs: Int = 900): Long {
     return shown
 }
 
+/** White physical key: lit from above, sinks and darkens slightly when pressed. */
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val haptics = LocalHapticFeedback.current
+    val (source, p) = rememberPress()
+    val shape = RoundedCornerShape(Radii.pill)
+    val c = Pz.colors
+    val fill = if (!enabled) Brush.verticalGradient(listOf(c.surfaceRaised, c.surfaceRaised))
+    else Brush.verticalGradient(listOf(lerp(Color.White, Color(0xFFE2E2E2), 0.6f * p), lerp(Color(0xFFE6E6E6), Color(0xFFD4D4D4), p)))
     Box(
         modifier
             .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(Radii.pill))
-            .background(if (enabled) Pz.colors.primary else Pz.colors.surfaceRaised)
-            .clickable(enabled = enabled, role = Role.Button) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
+            .pressTransform(p)
+            .shadow(if (enabled) (6 * (1f - 0.8f * p)).dp else 0.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+            .background(fill, shape)
+            .border(0.75.dp, Brush.verticalGradient(listOf(Color.White, Color.Black.copy(alpha = 0.18f))), shape)
+            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.md),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) Pz.colors.background else Pz.colors.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = Pz.type.title.copy(fontSize = Pz.type.body.fontSize), color = if (enabled) Color(0xFF0A0A0A) else c.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
+/** Raised dark pill; sinks into the page when pressed. */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Pz.colors.primary) {
+    val (source, p) = rememberPress()
+    val shape = RoundedCornerShape(Radii.pill)
     Box(
         modifier
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(Radii.pill))
-            .border(BorderStroke(1.dp, if (enabled) Pz.colors.tertiary else Pz.colors.divider), RoundedCornerShape(Radii.pill))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .pressTransform(p)
+            .pzSurface(if (enabled) Elevation.Raised else Elevation.Flat, shape, pressed = p)
+            .then(if (enabled) Modifier else Modifier.border(0.75.dp, Pz.colors.divider, shape))
+            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = Spacing.md),
         contentAlignment = Alignment.Center,
     ) {
@@ -149,16 +174,21 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     }
 }
 
+/** Selected chips are white keys; unselected sit as small raised pills. */
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(Radii.pill)
     Box(
         modifier
-            .clip(RoundedCornerShape(Radii.pill))
-            .then(if (selected) Modifier.background(Pz.colors.primary) else Modifier.border(0.75.dp, Pz.colors.divider, RoundedCornerShape(Radii.pill)))
-            .clickable(role = Role.Checkbox, onClick = onClick)
+            .tactileClickable(role = Role.Checkbox, onClick = onClick)
+            .then(
+                if (selected) Modifier.shadow(3.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+                    .background(Brush.verticalGradient(listOf(Color.White, Color(0xFFE4E4E4))), shape)
+                else Modifier.pzSurface(Elevation.Raised, shape),
+            )
             .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        Text(text, style = Pz.type.bodySmall, color = if (selected) Pz.colors.background else Pz.colors.primary)
+        Text(text, style = Pz.type.bodySmall, color = if (selected) Color(0xFF0A0A0A) else Pz.colors.primary)
     }
 }
 
@@ -207,30 +237,48 @@ fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, subt
     }
 }
 
+/** Inset track with a raised knob that travels on the shared spring. */
 @Composable
 fun PzSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onChange,
-        enabled = enabled,
-        colors = SwitchDefaults.colors(
-            checkedThumbColor = Pz.colors.background,
-            checkedTrackColor = Pz.colors.primary,
-            checkedBorderColor = Pz.colors.primary,
-            uncheckedThumbColor = Pz.colors.secondary,
-            uncheckedTrackColor = Pz.colors.background,
-            uncheckedBorderColor = Pz.colors.tertiary,
-        ),
-    )
+    val travel by animateFloatAsState(if (checked) 1f else 0f, Tactile.spring(), label = "switch")
+    val track = RoundedCornerShape(Radii.pill)
+    val on = Pz.colors.primary
+    Box(
+        Modifier
+            .size(width = 48.dp, height = 28.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .pzSurface(Elevation.Inset, track)
+            .background(on.copy(alpha = 0.9f * travel), track)
+            .tactileClickable(enabled = enabled, role = Role.Switch, pressedScale = 0.96f) { onChange(!checked) }
+            .semantics { stateDescription = if (checked) "On" else "Off" }
+            .padding(3.dp),
+    ) {
+        Box(
+            Modifier
+                .graphicsLayer { translationX = 20.dp.toPx() * travel }
+                .size(22.dp)
+                .shadow(3.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                .background(Brush.verticalGradient(listOf(lerp(Color(0xFF3A3A3A), Color(0xFF111111), travel), lerp(Color(0xFF242424), Color(0xFF050505), travel))), CircleShape)
+                .border(0.75.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.25f), Color.Transparent)), CircleShape),
+        )
+    }
 }
 
-/** Monochrome horizontal bar used for category distribution. */
+/** Horizontal bar with depth: an inset groove and a fill lit along its top edge. */
 @Composable
 fun MonoBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = Pz.colors.primary) {
-    Canvas(modifier.fillMaxWidth().height(height)) {
-        val y = size.height / 2
-        drawLine(Pz_dim(color), Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
-        if (fraction > 0f) drawLine(color, Offset(0f, y), Offset(size.width * fraction.coerceIn(0.01f, 1f), y), size.height, StrokeCap.Round)
+    val m = Pz.materials
+    Canvas(modifier.fillMaxWidth().height(height + 2.dp)) {
+        val h = height.toPx()
+        val top = (size.height - h) / 2
+        val r = androidx.compose.ui.geometry.CornerRadius(h / 2)
+        drawRoundRect(m.inset, Offset(0f, top), androidx.compose.ui.geometry.Size(size.width, h), r)
+        drawLine(m.edgeShade, Offset(h / 2, top + 0.5f), Offset(size.width - h / 2, top + 0.5f), 1f)
+        if (fraction > 0f) {
+            val w = (size.width * fraction.coerceIn(0.01f, 1f)).coerceAtLeast(h)
+            drawRoundRect(Brush.verticalGradient(listOf(color, color.copy(alpha = 0.72f)), startY = top, endY = top + h), Offset(0f, top), androidx.compose.ui.geometry.Size(w, h), r)
+            drawLine(Color.White.copy(alpha = 0.35f), Offset(h / 2, top + 0.6f), Offset(w - h / 2, top + 0.6f), 0.8f)
+        }
     }
 }
 
@@ -283,21 +331,28 @@ fun AmountText(tx: Transaction, style: TextStyle = Pz.type.mono, modifier: Modif
     Text(text, style = style, modifier = modifier, maxLines = 1)
 }
 
+/**
+ * A printed ledger entry: an inset category stamp, the entry, and a dotted rule beneath it (starting at the text,
+ * like ruled paper). Rows are not cards, so long lists stay light.
+ */
 @Composable
 fun TransactionRow(tx: Transaction, categories: Map<String, Category>, onClick: () -> Unit, modifier: Modifier = Modifier, showDate: Boolean = false, badge: String? = null) {
     val c = Pz.colors
+    val rule = c.divider
     Row(
         modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.screen, vertical = 12.dp),
+            .tactileClickable(pressedScale = Tactile.CARD_PRESSED_SCALE, haptic = false, onClick = onClick)
+            .drawBehind {
+                val x = Spacing.screen.toPx() + 50.dp.toPx()
+                drawLine(rule, Offset(x, size.height - 0.5f), Offset(size.width - Spacing.screen.toPx(), size.height - 0.5f), 1f,
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(2.dp.toPx(), 3.dp.toPx())))
+            }
+            .padding(horizontal = Spacing.screen, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(40.dp).background(c.surfaceRaised, RoundedCornerShape(Radii.pill)),
-            contentAlignment = Alignment.Center,
-        ) {
-            AppIcon(CategoryVisuals.icon(tx.categoryId, categories), size = 18.dp, color = if (tx.reviewStatus == ReviewStatus.SUGGESTED) c.tertiary else c.primary)
+        Box(Modifier.size(36.dp).pzSurface(Elevation.Inset, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+            AppIcon(CategoryVisuals.icon(tx.categoryId, categories), size = 17.dp, color = if (tx.reviewStatus == ReviewStatus.SUGGESTED) c.tertiary else c.primary)
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {

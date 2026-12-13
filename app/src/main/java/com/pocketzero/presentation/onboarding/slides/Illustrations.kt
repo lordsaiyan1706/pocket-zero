@@ -148,6 +148,13 @@ private fun DrawScope.drawReceiptPaper(left: Float, top: Float, w: Float, h: Flo
         close()
     }
     drawPath(path, PAPER)
+    // Thermal paper: a fine, fixed speckle (deterministic, a few hundred dots).
+    val rnd = kotlin.random.Random(11)
+    repeat(260) {
+        val x = left + rnd.nextFloat() * w
+        val y = top + rnd.nextFloat() * (h - tooth)
+        drawCircle(INK.copy(alpha = 0.035f + rnd.nextFloat() * 0.03f), radius = 0.45f * d, center = Offset(x, y))
+    }
     if (curl > 0f) {
         val under = Path().apply {
             moveTo(left + w, top + h - curlW * 0.6f)

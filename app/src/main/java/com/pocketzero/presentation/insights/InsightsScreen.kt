@@ -38,6 +38,10 @@ import com.pocketzero.presentation.components.ThinDivider
 import com.pocketzero.presentation.components.animatedMinor
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Spacing
+import com.pocketzero.presentation.theme.Elevation
+import com.pocketzero.presentation.theme.pzSurface
+import com.pocketzero.presentation.theme.smoked
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.pocketzero.utils.Formatters
 import kotlin.math.abs
 
@@ -80,7 +84,10 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
             }
             if (s.observations.isNotEmpty()) {
                 item {
-                    Column(Modifier.padding(horizontal = Spacing.screen), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Column(
+                        Modifier.padding(horizontal = Spacing.screen).fillMaxWidth().smoked(RoundedCornerShape(14.dp)).padding(Spacing.md),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
                         s.observations.forEach { o ->
                             Row(verticalAlignment = Alignment.Top) {
                                 Text("•", style = Pz.type.body, color = Pz.colors.accent)
@@ -204,14 +211,14 @@ private fun SharedLine(label: String, amount: Long, currency: String) {
     }
 }
 
+/** Each analytics block is its own raised surface, so the page reads as layered panels. */
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.xl)) {
-        SectionLabel(title)
-        Spacer(Modifier.height(Spacing.md))
-        content()
-        Spacer(Modifier.height(Spacing.sm))
-        ThinDivider()
+    Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.lg)) {
+        SectionLabel(title, Modifier.padding(start = 4.dp, bottom = Spacing.sm))
+        Column(Modifier.fillMaxWidth().pzSurface(Elevation.Raised, RoundedCornerShape(18.dp), grain = true).padding(Spacing.md)) {
+            content()
+        }
     }
 }
 
@@ -231,19 +238,26 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
     val max = trend.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
     val on = Pz.colors.primary
     val muted = Pz.colors.tertiary
-    val track = Pz.colors.track
+    val inset = Pz.materials.inset
+    val shade = Pz.materials.edgeShade
     val description = trend.joinToString { "${Formatters.shortMonth(it.first.atDay(1))} ${Formatters.money(it.second, currency, false)}" }
     Column(Modifier.semantics { contentDescription = "Monthly spending: $description" }) {
         Canvas(Modifier.fillMaxWidth().height(132.dp)) {
             val colW = size.width / trend.size.coerceAtLeast(1)
-            val barW = colW * 0.16f
+            val barW = colW * 0.2f
             val radius = androidx.compose.ui.geometry.CornerRadius(barW / 2, barW / 2)
             trend.forEachIndexed { i, (_, v) ->
                 val left = i * colW + (colW - barW) / 2
-                drawRoundRect(track, Offset(left, 0f), androidx.compose.ui.geometry.Size(barW, size.height), radius)
+                // Groove: inset track with a shade line on its upper edge.
+                drawRoundRect(inset, Offset(left, 0f), androidx.compose.ui.geometry.Size(barW, size.height), radius)
+                drawLine(shade, Offset(left + barW * 0.2f, 1f), Offset(left + barW * 0.8f, 1f), 1f)
                 if (v > 0) {
                     val h = (v.toFloat() / max * size.height).coerceAtLeast(barW)
-                    drawRoundRect(if (i == trend.lastIndex) on else muted, Offset(left, size.height - h), androidx.compose.ui.geometry.Size(barW, h), radius)
+                    val color = if (i == trend.lastIndex) on else muted
+                    val top = size.height - h
+                    // Raised bar: lit from the top-left, a light catch along the leading edge.
+                    drawRoundRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(color, color.copy(alpha = 0.7f)), startX = left, endX = left + barW), Offset(left, top), androidx.compose.ui.geometry.Size(barW, h), radius)
+                    drawLine(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.35f), Offset(left + 1.2f, top + barW / 2), Offset(left + 1.2f, size.height - barW / 2), 1f)
                 }
             }
         }
@@ -264,7 +278,7 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
 private fun DailyBars(values: List<Long>) {
     val max = values.maxOrNull()?.coerceAtLeast(1) ?: 1
     val on = Pz.colors.primary
-    val track = Pz.colors.track
+    val track = Pz.materials.inset
     Canvas(Modifier.fillMaxWidth().height(72.dp)) {
         if (values.isEmpty()) return@Canvas
         val colW = size.width / values.size
@@ -274,7 +288,8 @@ private fun DailyBars(values: List<Long>) {
             drawLine(track, Offset(x, size.height), Offset(x, 0f), barW, androidx.compose.ui.graphics.StrokeCap.Round)
             if (v > 0) {
                 val h = (v.toFloat() / max * size.height).coerceAtLeast(barW)
-                drawLine(on, Offset(x, size.height), Offset(x, size.height - h), barW, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(on.copy(alpha = 0.75f), Offset(x, size.height), Offset(x, size.height - h), barW, androidx.compose.ui.graphics.StrokeCap.Round)
+                drawLine(on, Offset(x - barW * 0.2f, size.height - barW / 2), Offset(x - barW * 0.2f, size.height - h + barW / 2), barW * 0.45f, androidx.compose.ui.graphics.StrokeCap.Round)
             }
         }
     }

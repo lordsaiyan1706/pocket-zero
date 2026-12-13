@@ -33,6 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
+import com.pocketzero.presentation.theme.pressTransform
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -248,8 +251,11 @@ private fun NavHostController.navigateTab(route: String) = navigate(route) {
 @Composable
 private fun BottomBar(current: String?, nav: NavHostController) {
     val haptics = LocalHapticFeedback.current
+    val m = com.pocketzero.presentation.theme.Pz.materials
     Column(Modifier.fillMaxWidth().background(Pz.colors.background)) {
-        ThinDivider()
+        // Bevelled top edge: a shade line under a light line, as if the bar is a separate raised plate.
+        Box(Modifier.fillMaxWidth().height(1.dp).background(m.edgeShade))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(m.edgeLight))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             TABS.forEach { tab ->
                 val selected = current == tab.route
