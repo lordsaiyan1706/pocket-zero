@@ -19,6 +19,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import com.pocketzero.presentation.boot.BootAnimation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,7 +40,6 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.notification.NotificationAccess
 import com.pocketzero.presentation.MainViewModel
-import com.pocketzero.presentation.components.Spinner
 import com.pocketzero.presentation.components.Wordmark
 import com.pocketzero.presentation.components.PrimaryButton
 import com.pocketzero.presentation.navigation.MainNavigation
@@ -39,6 +47,8 @@ import com.pocketzero.presentation.onboarding.OnboardingScreen
 import com.pocketzero.presentation.theme.PocketZeroTheme
 import com.pocketzero.presentation.theme.Pz
 import dagger.hilt.android.AndroidEntryPoint
+
+private enum class Screen { LOADING, BOOT, ONBOARDING, LOCK, MAIN }
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
@@ -55,13 +65,26 @@ class MainActivity : FragmentActivity() {
             PocketZeroTheme {
                 val settings by vm.settings.collectAsStateWithLifecycle()
                 val unlocked by vm.unlocked.collectAsStateWithLifecycle()
+                // Set once the animation finishes in this session, so it can't replay before DataStore catches up.
+                var bootDone by rememberSaveable { mutableStateOf(false) }
+                val s = settings
+                val screen = when {
+                    s == null -> Screen.LOADING
+                    !s.onboardingComplete && !s.bootAnimationSeen && !bootDone -> Screen.BOOT
+                    !s.onboardingComplete -> Screen.ONBOARDING
+                    s.biometricLock && !unlocked -> Screen.LOCK
+                    else -> Screen.MAIN
+                }
                 Box(Modifier.fillMaxSize().background(Pz.colors.background)) {
-                    val s = settings
-                    when {
-                        s == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner() }
-                        !s.onboardingComplete -> OnboardingScreen(hiltViewModel(), hiltViewModel())
-                        s.biometricLock && !unlocked -> LockScreen()
-                        else -> MainNavigation()
+                    AnimatedContent(screen, transitionSpec = { fadeIn(tween(450)) togetherWith fadeOut(tween(450)) }, label = "root") { current ->
+                        when (current) {
+                            // Plain black while settings load (a few ms), so nothing flashes before the animation.
+                            Screen.LOADING -> Box(Modifier.fillMaxSize())
+                            Screen.BOOT -> BootAnimation(onFinished = { bootDone = true; vm.markBootSeen() })
+                            Screen.ONBOARDING -> OnboardingScreen(hiltViewModel(), hiltViewModel())
+                            Screen.LOCK -> LockScreen()
+                            Screen.MAIN -> MainNavigation()
+                        }
                     }
                 }
                 LaunchedEffect(settings?.biometricLock) {

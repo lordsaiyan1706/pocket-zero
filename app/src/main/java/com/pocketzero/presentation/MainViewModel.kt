@@ -10,12 +10,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class MainViewModel @Inject constructor(settings: SettingsRepository) : ViewModel() {
+class MainViewModel @Inject constructor(private val settingsRepo: SettingsRepository) : ViewModel() {
     /** Null until DataStore has been read, so the wrong first screen is never flashed. */
-    val settings: StateFlow<AppSettings?> = settings.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val settings: StateFlow<AppSettings?> = settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun markBootSeen() = viewModelScope.launch { settingsRepo.setBootAnimationSeen() }
 
     private val _unlocked = MutableStateFlow(false)
     val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
