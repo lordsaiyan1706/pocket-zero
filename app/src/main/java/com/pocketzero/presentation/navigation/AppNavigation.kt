@@ -184,7 +184,7 @@ fun MainNavigation() {
                     onOpenSplitExpense = { nav.navigate("splits/expense/$it") }, onOpenPayments = { nav.navigate("splits/history") },
                 )
             }
-            composable(Routes.INSIGHTS) { InsightsScreen(hiltViewModel()) }
+            composable(Routes.INSIGHTS) { InsightsScreen(hiltViewModel(), onOpenTransaction = { nav.navigate(Routes.tx(it)) }) }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     hiltViewModel(),

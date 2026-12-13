@@ -51,13 +51,19 @@ import com.pocketzero.utils.Formatters
 import kotlin.math.abs
 
 @Composable
-fun InsightsScreen(viewModel: InsightsViewModel) {
+fun InsightsScreen(viewModel: InsightsViewModel, onOpenTransaction: (String) -> Unit = {}) {
     val s by viewModel.state.collectAsStateWithLifecycle()
-    InsightsContent(s, viewModel::previousMonth, viewModel::nextMonth)
+    InsightsContent(s, viewModel::previousMonth, viewModel::nextMonth, onOpenTransaction, { viewModel.setSmallThreshold(it) })
 }
 
 @Composable
-fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit) {
+fun InsightsContent(
+    s: InsightsState,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenTransaction: (String) -> Unit = {},
+    onSmallThreshold: (Long) -> Unit = {},
+) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Insights")
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -87,24 +93,28 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                     }
                 }
             }
-            if (s.observations.isNotEmpty()) {
-                item {
-                    Column(
-                        Modifier.padding(horizontal = Spacing.screen).fillMaxWidth().smoked(RoundedCornerShape(14.dp)).padding(Spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    ) {
-                        s.observations.forEach { o ->
-                            Row(verticalAlignment = Alignment.Top) {
-                                Text("•", style = Pz.type.body, color = Pz.colors.accent)
-                                Spacer(Modifier.width(Spacing.sm))
-                                Text(o, style = Pz.type.body, color = Pz.colors.primary)
-                            }
-                        }
+            // 1. Monthly overview: income, savings, pace, month-end estimate and budget.
+            item { OverviewDetails(s) }
+            // 2. Smart insights: observations, unusual payments, category changes, potential savings.
+            item { SmartInsights(s, onOpenTransaction) }
+            // 3. Six-month trend and daily spending.
+            item { Section("Six-month trend") { TrendChart(s.trend, s.currency) } }
+            // 3b. Daily spending this month.
+            item {
+                Section("Daily") {
+                    Row(Modifier.fillMaxWidth()) {
+                        Metric("Daily average", Formatters.money(summary.dailyAverageMinor, s.currency), Modifier.weight(1f))
+                        Metric(
+                            "Highest day",
+                            summary.highestDay?.let { Formatters.money(it.amountMinor, s.currency) } ?: "—",
+                            Modifier.weight(1f),
+                            sub = summary.highestDay?.let { Formatters.fullDate(it.date) },
+                        )
                     }
+                    Spacer(Modifier.height(Spacing.md))
+                    DailyBars(summary.daily.map { it.amountMinor })
                 }
             }
-            // 3. Six-month trend.
-            item { Section("Six-month trend") { TrendChart(s.trend, s.currency) } }
             // 4. Category breakdown: brushed bars, the largest category picked out in white.
             if (summary.byCategory.isNotEmpty()) {
                 item {
@@ -127,7 +137,9 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                     }
                 }
             }
-            // 5. Income versus expenses.
+            // 5. Spending behaviour (collapsed to a one-line summary).
+            item { BehaviourSection(s, onSmallThreshold) }
+            // Income versus expenses.
             item {
                 Section("Income vs expenses") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -163,22 +175,6 @@ fun InsightsContent(s: InsightsState, onPrevious: () -> Unit, onNext: () -> Unit
                         SharedLine("Settlements you paid", sh.settlementsPaidMinor, s.currency)
                         SharedLine("Settlements you received", sh.settlementsReceivedMinor, s.currency)
                     }
-                }
-            }
-            // Supporting detail after the main story.
-            item {
-                Section("Daily") {
-                    Row(Modifier.fillMaxWidth()) {
-                        Metric("Daily average", Formatters.money(summary.dailyAverageMinor, s.currency), Modifier.weight(1f))
-                        Metric(
-                            "Highest day",
-                            summary.highestDay?.let { Formatters.money(it.amountMinor, s.currency) } ?: "—",
-                            Modifier.weight(1f),
-                            sub = summary.highestDay?.let { Formatters.fullDate(it.date) },
-                        )
-                    }
-                    Spacer(Modifier.height(Spacing.md))
-                    DailyBars(summary.daily.map { it.amountMinor })
                 }
             }
             if (summary.topMerchants.isNotEmpty()) {

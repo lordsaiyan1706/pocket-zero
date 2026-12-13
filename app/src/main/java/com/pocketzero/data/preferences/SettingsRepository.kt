@@ -47,6 +47,8 @@ data class AppSettings(
     val selfVpas: Set<String> = emptySet(),
     val selfAccounts: Set<String> = emptySet(),
     val developerMode: Boolean = false,
+    /** Insights: purchases at or below this amount count as small purchases. */
+    val smallPurchaseMinor: Long = 200_00,
     /** Developer option: show "Import bank statement" in Your data. */
     val statementImport: Boolean = false,
     /** The first-launch identity animation has played (it never plays again). */
@@ -89,6 +91,7 @@ class SettingsRepository @Inject constructor(
         val selfAccounts = stringSetPreferencesKey("self_accounts")
         val developer = booleanPreferencesKey("developer_mode")
         val statementImport = booleanPreferencesKey("statement_import")
+        val smallPurchase = longPreferencesKey("small_purchase_minor")
         val detectorVersion = intPreferencesKey("detector_rules_version")
         val bootSeen = booleanPreferencesKey("boot_animation_seen")
     }
@@ -118,6 +121,7 @@ class SettingsRepository @Inject constructor(
                 selfAccounts = p[Keys.selfAccounts] ?: d.selfAccounts,
                 developerMode = p[Keys.developer] ?: d.developerMode,
                 statementImport = p[Keys.statementImport] ?: d.statementImport,
+                smallPurchaseMinor = p[Keys.smallPurchase] ?: d.smallPurchaseMinor,
                 bootAnimationSeen = p[Keys.bootSeen] ?: d.bootAnimationSeen,
             )
         }
@@ -165,6 +169,7 @@ class SettingsRepository @Inject constructor(
     }
     suspend fun setDeveloperMode(v: Boolean) = edit { it[Keys.developer] = v }
     suspend fun setStatementImport(v: Boolean) = edit { it[Keys.statementImport] = v }
+    suspend fun setSmallPurchaseMinor(v: Long) = edit { it[Keys.smallPurchase] = v }
     suspend fun setBootAnimationSeen() = edit { it[Keys.bootSeen] = true }
 
     suspend fun detectorRulesVersion(): Int = context.dataStore.data.first()[Keys.detectorVersion] ?: 1

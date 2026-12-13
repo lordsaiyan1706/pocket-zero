@@ -150,14 +150,19 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         recurring: List<RecurringPattern>,
         categoryNames: Map<String, String>,
         monthStart: Long,
+        /** Leave out the overall change (when a pace comparison is already shown). */
+        includeTotalChange: Boolean = true,
+        /** Categories already reported against a longer baseline; their month-to-month line is left out. */
+        skipCategories: Set<String> = emptySet(),
     ): List<String> {
         val out = mutableListOf<String>()
-        if (previousComparable.spentMinor > 0 && current.spentMinor > 0) {
+        if (includeTotalChange && previousComparable.spentMinor > 0 && current.spentMinor > 0) {
             val pct = percentChange(previousComparable.spentMinor, current.spentMinor)
             if (abs(pct) >= 5) out += "You've spent ${abs(pct)}% ${if (pct > 0) "more" else "less"} than this point last month."
         }
         val prevByCat = previousComparable.byCategory.associateBy { it.categoryId }
         current.byCategory.take(5).forEach { c ->
+            if (c.categoryId in skipCategories) return@forEach
             val prev = prevByCat[c.categoryId] ?: return@forEach
             if (prev.amountMinor < 50_000 && c.amountMinor < 50_000) return@forEach // ignore tiny categories (< 500)
             val pct = percentChange(prev.amountMinor, c.amountMinor)

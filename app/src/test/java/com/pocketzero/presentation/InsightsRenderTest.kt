@@ -1,0 +1,122 @@
+package com.pocketzero.presentation
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import com.pocketzero.domain.categorization.DefaultCategories
+import com.pocketzero.domain.insights.InsightsCalculator
+import com.pocketzero.domain.insights.SpendingAnalytics
+import com.pocketzero.domain.insights.SpendingRules
+import com.pocketzero.domain.models.PaymentMethod
+import com.pocketzero.domain.models.ReviewStatus
+import com.pocketzero.domain.models.SourceType
+import com.pocketzero.domain.models.TimeSource
+import com.pocketzero.domain.models.Transaction
+import com.pocketzero.domain.models.TransactionType
+import com.pocketzero.domain.recurring.RecurringDetector
+import com.pocketzero.presentation.insights.BehaviourSection
+import com.pocketzero.presentation.insights.InsightsContent
+import com.pocketzero.presentation.insights.InsightsState
+import com.pocketzero.presentation.insights.OverviewDetails
+import com.pocketzero.presentation.insights.SmartInsights
+import com.pocketzero.presentation.theme.PocketZeroTheme
+import com.pocketzero.presentation.theme.Pz
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+
+/** Renders the upgraded Insights with three months of history: build/screens/insights_*.png. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = android.app.Application::class)
+class InsightsRenderTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val zone = ZoneId.of("Asia/Kolkata")
+    private var n = 0
+
+    private fun t(date: LocalDate, amount: Long, merchant: String?, category: String, type: TransactionType = TransactionType.EXPENSE): Transaction {
+        val at = date.atTime(13, 0).atZone(zone).toInstant().toEpochMilli()
+        return Transaction("x${n++}", amount, "INR", merchant, merchant?.lowercase(), category, type, PaymentMethod.UPI, at, TimeSource.NOTIFICATION_TIME,
+            null, null, "com.google.android.apps.nbu.paisa.user", null, SourceType.UPI_APP, null, 1.0, false, true, ReviewStatus.CONFIRMED, false, null, null, at, at)
+    }
+
+    private fun state(): InsightsState {
+        val today = LocalDate.of(2026, 12, 18)
+        val month = YearMonth.from(today)
+        val txs = buildList {
+            for (m in listOf(YearMonth.of(2026, 9), YearMonth.of(2026, 10), YearMonth.of(2026, 11))) {
+                add(t(m.atDay(1), 22_000_00, "Landlord", "rent"))
+                add(t(m.atDay(1), 85_000_00, "Acme Technologies", "income", TransactionType.INCOME))
+                add(t(m.atDay(12), 649_00, "Netflix", "subscriptions"))
+                for (d in 1..m.lengthOfMonth()) {
+                    add(t(m.atDay(d), (180 + (d * 37 + m.monthValue * 53) % 260) * 100L, "Swiggy", "food"))
+                    if (m.atDay(d).dayOfWeek.value >= 6) add(t(m.atDay(d), (900 + d * 23) * 100L, "Mall ${d % 5}", "shopping"))
+                    if (d % 3 == 0) add(t(m.atDay(d), (200 + (d * 13 + m.monthValue * 7) % 90) * 100L, "Uber", "transport"))
+                }
+            }
+            add(t(month.atDay(1), 22_000_00, "Landlord", "rent"))
+            add(t(month.atDay(1), 85_000_00, "Acme Technologies", "income", TransactionType.INCOME))
+            for (d in 1..today.dayOfMonth) {
+                add(t(month.atDay(d), (120 + (d * 41) % 300) * 100L, if (d % 2 == 0) "Zomato" else "Chai Point", "food"))
+                if (month.atDay(d).dayOfWeek.value >= 6) add(t(month.atDay(d), (1_100 + d * 31) * 100L, "Mall ${d % 5}", "shopping"))
+                if (d % 3 == 0) add(t(month.atDay(d), (210 + d * 3) * 100L, "Uber", "transport"))
+            }
+            add(t(month.atDay(9), 42_000_00, "Croma", "shopping"))
+            add(t(month.atDay(11), 1_200_00, "Croma", "shopping", TransactionType.REFUND))
+        }
+        val rules = SpendingRules("INR", true)
+        val calc = InsightsCalculator(zone)
+        val analytics = SpendingAnalytics(zone)
+        val summary = calc.month(txs, month, today, rules)
+        val previous = calc.previousMonthToDate(txs, today, rules)
+        val recurring = RecurringDetector(zone).detect(txs)
+        val categories = DefaultCategories.all.associateBy { it.id }
+        val forecast = analytics.forecast(txs, today, rules, recurring)
+        return InsightsState(
+            loading = false, month = month, isCurrentMonth = true, summary = summary, previous = previous,
+            trend = calc.trend(txs, month, 6, rules).map { it.first to it.second.spentMinor }, recurring = recurring,
+            observations = calc.observations(summary, previous, recurring, categories.mapValues { it.value.name }, month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+                includeTotalChange = false, skipCategories = analytics.categoryChanges(txs, month, today, rules).map { it.categoryId }.toSet()),
+            categories = categories,
+            overview = analytics.overview(summary, month, today, 1_20_000_00, forecast), forecast = forecast,
+            pace = analytics.pace(txs, today, rules), anomalies = analytics.anomalies(txs, month, rules, recurring),
+            categoryChanges = analytics.categoryChanges(txs, month, today, rules),
+            behaviour = analytics.behaviour(txs, month, today, rules, 200_00),
+        )
+    }
+
+    private fun capture(name: String, content: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        val dark = mutableStateOf(true)
+        compose.setContent { PocketZeroTheme(darkTheme = dark.value) { Box(Modifier.fillMaxSize().background(Pz.colors.background)) { content() } } }
+        for (d in listOf(true, false)) {
+            compose.runOnUiThread { dark.value = d }; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+            repeat(25) { compose.mainClock.advanceTimeBy(100) }
+            val view = compose.activity.window.decorView
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bmp))
+            File(File("build/screens").apply { mkdirs() }, if (d) "$name.png" else "${name}_light.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun top() { val s = state(); capture("insights_top") { InsightsContent(s, {}, {}) } }
+
+    @Test @Config(qualifiers = "w411dp-h2600dp-xhdpi") fun sections() {
+        val s = state()
+        capture("insights_sections") { Column { OverviewDetails(s); SmartInsights(s) {}; BehaviourSection(s, {}, initiallyOpen = true) } }
+    }
+}

@@ -5,7 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.pocketzero.data.preferences.SettingsRepository
 import com.pocketzero.data.repositories.CategoryRepository
 import com.pocketzero.data.repositories.TransactionRepository
+import com.pocketzero.domain.insights.AnomalyResult
+import com.pocketzero.domain.insights.CategoryChange
 import com.pocketzero.domain.insights.InsightsCalculator
+import com.pocketzero.domain.insights.MonthForecast
+import com.pocketzero.domain.insights.MonthOverview
+import com.pocketzero.domain.insights.SpendingAnalytics
+import com.pocketzero.domain.insights.SpendingBehaviour
+import com.pocketzero.domain.insights.SpendingPace
+import kotlinx.coroutines.launch
 import com.pocketzero.domain.insights.PeriodSummary
 import com.pocketzero.domain.insights.SpendingRules
 import com.pocketzero.domain.models.Category
@@ -36,15 +44,25 @@ data class InsightsState(
     val observations: List<String> = emptyList(),
     val categories: Map<String, Category> = emptyMap(),
     val shared: com.pocketzero.domain.splits.PersonalAccounting.SharedSummary? = null,
+    val overview: MonthOverview? = null,
+    /** Current month only. */
+    val forecast: MonthForecast? = null,
+    /** Current month only. */
+    val pace: SpendingPace? = null,
+    val anomalies: AnomalyResult? = null,
+    val categoryChanges: List<CategoryChange> = emptyList(),
+    val behaviour: SpendingBehaviour? = null,
+    val smallThresholdMinor: Long = 200_00,
 )
 
 @HiltViewModel
 class InsightsViewModel @Inject constructor(
     transactions: TransactionRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     categories: CategoryRepository,
     private val calculator: InsightsCalculator,
     private val recurringDetector: RecurringDetector,
+    private val analytics: SpendingAnalytics,
     splits: com.pocketzero.data.repositories.SplitsRepository,
 ) : ViewModel() {
     private val splitsSnapshot = splits.snapshot
@@ -53,6 +71,7 @@ class InsightsViewModel @Inject constructor(
 
     fun previousMonth() { selected.value = selected.value.minusMonths(1) }
     fun nextMonth() { if (selected.value < YearMonth.now(zone)) selected.value = selected.value.plusMonths(1) }
+    fun setSmallThreshold(minor: Long) = viewModelScope.launch { settings.setSmallPurchaseMinor(minor) }
 
     private val history = transactions.observeSince(
         YearMonth.now(zone).minusMonths(14).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
@@ -69,6 +88,9 @@ class InsightsViewModel @Inject constructor(
         else calculator.month(txs, month.minusMonths(1), today, rules)
         val recurring = recurringDetector.detect(realTxs)
         val catMap = cats.associateBy { it.id }
+        val forecast = if (isCurrent) analytics.forecast(txs, today, rules, recurring) else null
+        val pace = if (isCurrent) analytics.pace(txs, today, rules) else null
+        val categoryChanges = analytics.categoryChanges(txs, month, today, rules)
         val monthStart = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
         InsightsState(
             loading = false,
@@ -79,13 +101,23 @@ class InsightsViewModel @Inject constructor(
             previous = previous,
             trend = calculator.trend(txs, month, 6, rules).map { it.first to it.second.spentMinor },
             recurring = recurring,
-            observations = calculator.observations(summary, previous, if (isCurrent) recurring else emptyList(), catMap.mapValues { it.value.name }, monthStart),
+            observations = calculator.observations(
+                summary, previous, if (isCurrent) recurring else emptyList(), catMap.mapValues { it.value.name }, monthStart,
+                includeTotalChange = pace == null, skipCategories = categoryChanges.map { it.categoryId }.toSet(),
+            ),
             categories = catMap,
             shared = com.pocketzero.domain.splits.PersonalAccounting.summary(
                 shared.expenses, shared.settlements, shared.me?.id,
                 com.pocketzero.domain.splits.PersonalAccounting.Period(monthStart, month.atEndOfMonth().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1),
                 s.currency,
             ).takeIf { it.paidForOthersMinor + it.othersPaidForYouMinor + it.settlementsPaidMinor + it.settlementsReceivedMinor > 0 },
+            overview = analytics.overview(summary, month, today, s.monthlyBudgetMinor, forecast),
+            forecast = forecast,
+            pace = pace,
+            anomalies = analytics.anomalies(txs, month, rules, recurring),
+            categoryChanges = categoryChanges,
+            behaviour = analytics.behaviour(txs, month, today, rules, s.smallPurchaseMinor),
+            smallThresholdMinor = s.smallPurchaseMinor,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }
