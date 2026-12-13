@@ -40,7 +40,8 @@ enum class DatePreset(val label: String) { ALL("All time"), THIS_MONTH("This mon
 
 data class ActivityControls(
     val filter: ActivityFilter = ActivityFilter(),
-    val datePreset: DatePreset = DatePreset.ALL,
+    /** Null for a custom range (e.g. one month opened from Insights). */
+    val datePreset: DatePreset? = DatePreset.ALL,
     val minAmountText: String = "",
     val maxAmountText: String = "",
 )
@@ -88,6 +89,30 @@ class ActivityViewModel @Inject constructor(
 
     fun setInitialKind(kind: ActivityKind?) {
         if (kind != null) _controls.update { it.copy(filter = it.filter.copy(kind = kind)) }
+    }
+
+    private var initialFilterApplied = false
+
+    /** Opens filtered to one category and month (from Insights). Applied once, so the user's later changes stick. */
+    fun setInitialFilter(categoryId: String?, month: YearMonth?) {
+        if (initialFilterApplied || (categoryId == null && month == null)) return
+        initialFilterApplied = true
+        _controls.update {
+            val current = YearMonth.now(zone)
+            it.copy(
+                datePreset = when (month) {
+                    null -> it.datePreset
+                    current -> DatePreset.THIS_MONTH
+                    current.minusMonths(1) -> DatePreset.LAST_MONTH
+                    else -> null
+                },
+                filter = it.filter.copy(
+                    categoryIds = categoryId?.let { c -> setOf(c) } ?: it.filter.categoryIds,
+                    from = month?.atDay(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: it.filter.from,
+                    to = month?.plusMonths(1)?.atDay(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()?.minus(1) ?: it.filter.to,
+                ),
+            )
+        }
     }
 
     fun setQuery(q: String) = _controls.update { it.copy(filter = it.filter.copy(query = q)) }

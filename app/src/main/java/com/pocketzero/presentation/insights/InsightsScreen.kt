@@ -1,6 +1,7 @@
 package com.pocketzero.presentation.insights
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,9 +52,22 @@ import com.pocketzero.utils.Formatters
 import kotlin.math.abs
 
 @Composable
-fun InsightsScreen(viewModel: InsightsViewModel, onOpenTransaction: (String) -> Unit = {}) {
+fun InsightsScreen(
+    viewModel: InsightsViewModel,
+    onOpenTransaction: (String) -> Unit = {},
+    onOpenMerchant: (String) -> Unit = {},
+    onOpenCategory: (String, java.time.YearMonth) -> Unit = { _, _ -> },
+) {
     val s by viewModel.state.collectAsStateWithLifecycle()
-    InsightsContent(s, viewModel::previousMonth, viewModel::nextMonth, onOpenTransaction, { viewModel.setSmallThreshold(it) })
+    val actions = androidx.compose.runtime.remember(viewModel) {
+        InsightsActions(
+            openTransaction = onOpenTransaction, openMerchant = onOpenMerchant, openCategory = onOpenCategory,
+            smallThreshold = { viewModel.setSmallThreshold(it) }, confirmRecurring = { viewModel.confirmRecurring(it) },
+            dismissRecurring = { viewModel.dismissRecurring(it) }, restoreRecurring = viewModel::restoreDismissedRecurring,
+            setEssential = { viewModel.setEssentialCategories(it) }, setSavings = { viewModel.setSavingsBalance(it) },
+        )
+    }
+    InsightsContent(s, viewModel::previousMonth, viewModel::nextMonth, actions)
 }
 
 @Composable
@@ -61,8 +75,7 @@ fun InsightsContent(
     s: InsightsState,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    onOpenTransaction: (String) -> Unit = {},
-    onSmallThreshold: (Long) -> Unit = {},
+    actions: InsightsActions = InsightsActions(),
 ) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Insights")
@@ -96,7 +109,7 @@ fun InsightsContent(
             // 1. Monthly overview: income, savings, pace, month-end estimate and budget.
             item { OverviewDetails(s) }
             // 2. Smart insights: observations, unusual payments, category changes, potential savings.
-            item { SmartInsights(s, onOpenTransaction) }
+            item { SmartInsights(s, actions.openTransaction) }
             // 3. Six-month trend and daily spending.
             item { Section("Six-month trend") { TrendChart(s.trend, s.currency) } }
             // 3b. Daily spending this month.
@@ -121,7 +134,7 @@ fun InsightsContent(
                     Section("Categories") {
                         val settle = rememberSettle(summary.byCategory.map { it.amountMinor })
                         summary.byCategory.forEachIndexed { i, c ->
-                            Column(Modifier.padding(vertical = 7.dp)) {
+                            Column(Modifier.clickable { actions.openCategory(c.categoryId, s.month) }.padding(vertical = 7.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     AppIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 14.dp, color = Pz.colors.secondary)
                                     Spacer(Modifier.width(Spacing.sm))
@@ -134,11 +147,14 @@ fun InsightsContent(
                                 MonoBar(c.share * settle, height = 5.dp, brushed = i != 0)
                             }
                         }
+                        Text("Tap a category to see its payments.", style = Pz.type.bodySmall, color = Pz.colors.tertiary, modifier = Modifier.padding(top = Spacing.sm))
                     }
                 }
             }
             // 5. Spending behaviour (collapsed to a one-line summary).
-            item { BehaviourSection(s, onSmallThreshold) }
+            item { BehaviourSection(s, actions.smallThreshold) }
+            // 6. Merchants.
+            item { MerchantsSection(s, actions) }
             // Income versus expenses.
             item {
                 Section("Income vs expenses") {
@@ -161,7 +177,9 @@ fun InsightsContent(
                     }
                 }
             }
-            // 6. Shared-money summary.
+            // 7. Financial health.
+            item { HealthSection(s, actions) }
+            // Shared-money summary.
             s.shared?.let { sh ->
                 item {
                     Section("Shared money") {
@@ -177,42 +195,8 @@ fun InsightsContent(
                     }
                 }
             }
-            if (summary.topMerchants.isNotEmpty()) {
-                item { SectionLabel("Top merchants", Modifier.padding(start = Spacing.screen, top = Spacing.xl, bottom = Spacing.sm)) }
-                items(summary.topMerchants.take(5), key = { "m" + it.key }) { m ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.name, style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${m.count}×", style = Pz.type.label, color = Pz.colors.tertiary)
-                        Spacer(Modifier.width(Spacing.md))
-                        Text(Formatters.money(m.amountMinor, s.currency, decimals = false), style = Pz.type.mono, color = Pz.colors.primary)
-                    }
-                }
-            }
-            item { SectionLabel("Recurring payments", Modifier.padding(start = Spacing.screen, top = Spacing.xl, bottom = Spacing.sm)) }
-            if (s.recurring.isEmpty()) {
-                item {
-                    Text(
-                        "Nothing repeating yet. Patterns appear after a merchant charges you regularly; you can also mark a payment as recurring.",
-                        style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.padding(horizontal = Spacing.screen),
-                    )
-                }
-            }
-            items(s.recurring, key = { "r" + it.merchantKey + it.currency }) { r ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon("repeat", size = 12.dp, color = Pz.colors.secondary)
-                    Spacer(Modifier.width(Spacing.md))
-                    Column(Modifier.weight(1f)) {
-                        Text(r.merchant, style = Pz.type.body, color = Pz.colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val meta = buildList {
-                            add(r.cadence?.label ?: "Marked by you")
-                            add("${r.occurrences}×")
-                            r.nextExpectedAt?.let { add("next ~${Formatters.day(it)}") }
-                        }
-                        Text(meta.joinToString("  ·  ").uppercase(), style = Pz.type.label, color = Pz.colors.tertiary)
-                    }
-                    Text(Formatters.money(r.typicalAmountMinor, r.currency), style = Pz.type.mono, color = Pz.colors.primary)
-                }
-            }
+            // 8. Recurring payments.
+            item { RecurringSection(s, actions) }
             item { Spacer(Modifier.height(120.dp)) }
         }
     }

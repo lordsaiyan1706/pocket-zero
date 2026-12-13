@@ -54,6 +54,9 @@ class InsightsRenderTest {
             null, null, "com.google.android.apps.nbu.paisa.user", null, SourceType.UPI_APP, null, 1.0, false, true, ReviewStatus.CONFIRMED, false, null, null, at, at)
     }
 
+    private lateinit var allTxs: List<Transaction>
+    private var recurringInsights: com.pocketzero.domain.insights.RecurringInsights? = null
+
     private fun state(): InsightsState {
         val today = LocalDate.of(2026, 12, 18)
         val month = YearMonth.from(today)
@@ -62,6 +65,7 @@ class InsightsRenderTest {
                 add(t(m.atDay(1), 22_000_00, "Landlord", "rent"))
                 add(t(m.atDay(1), 85_000_00, "Acme Technologies", "income", TransactionType.INCOME))
                 add(t(m.atDay(12), 649_00, "Netflix", "subscriptions"))
+                listOf(2, 9, 16, 23, 30).filter { it <= m.lengthOfMonth() }.forEach { add(t(m.atDay(it), 150_00, "Milk Basket", "groceries")) }
                 for (d in 1..m.lengthOfMonth()) {
                     add(t(m.atDay(d), (180 + (d * 37 + m.monthValue * 53) % 260) * 100L, "Swiggy", "food"))
                     if (m.atDay(d).dayOfWeek.value >= 6) add(t(m.atDay(d), (900 + d * 23) * 100L, "Mall ${d % 5}", "shopping"))
@@ -76,9 +80,14 @@ class InsightsRenderTest {
                 if (d % 3 == 0) add(t(month.atDay(d), (210 + d * 3) * 100L, "Uber", "transport"))
             }
             add(t(month.atDay(9), 42_000_00, "Croma", "shopping"))
+            add(t(month.atDay(12), 799_00, "Netflix", "subscriptions"))
+            listOf(7, 14).forEach { add(t(month.atDay(it), 150_00, "Milk Basket", "groceries")) }
+            listOf(4 to 640_00L, 15 to 1_180_00L).forEach { (d, a) -> add(t(month.atDay(d), a, "Swiggy", "food")) }
             add(t(month.atDay(11), 1_200_00, "Croma", "shopping", TransactionType.REFUND))
         }
+        allTxs = txs
         val rules = SpendingRules("INR", true)
+        val intel = com.pocketzero.domain.insights.Intelligence(zone)
         val calc = InsightsCalculator(zone)
         val analytics = SpendingAnalytics(zone)
         val summary = calc.month(txs, month, today, rules)
@@ -96,6 +105,10 @@ class InsightsRenderTest {
             pace = analytics.pace(txs, today, rules), anomalies = analytics.anomalies(txs, month, rules, recurring),
             categoryChanges = analytics.categoryChanges(txs, month, today, rules),
             behaviour = analytics.behaviour(txs, month, today, rules, 200_00),
+            merchants = intel.merchants(txs, month, today, rules),
+            recurringInsights = intel.recurring(recurring, txs, today, emptySet()).also { recurringInsights = it },
+            health = intel.health(txs, month, today, rules, summary, intel.recurring(recurring, txs, today, emptySet()),
+                com.pocketzero.domain.insights.EssentialCategories.DEFAULT, 3_00_000_00),
         )
     }
 
@@ -111,6 +124,27 @@ class InsightsRenderTest {
             view.draw(android.graphics.Canvas(bmp))
             File(File("build/screens").apply { mkdirs() }, if (d) "$name.png" else "${name}_light.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h2600dp-xhdpi") fun phase2() {
+        val s = state()
+        capture("insights_phase2") {
+            Column {
+                com.pocketzero.presentation.insights.MerchantsSection(s, com.pocketzero.presentation.insights.InsightsActions())
+                com.pocketzero.presentation.insights.HealthSection(s, com.pocketzero.presentation.insights.InsightsActions(), initiallyOpen = true)
+                com.pocketzero.presentation.insights.RecurringSection(s, com.pocketzero.presentation.insights.InsightsActions())
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun merchant() {
+        val s = state()
+        val today = LocalDate.of(2026, 12, 18)
+        val detail = com.pocketzero.domain.insights.Intelligence(zone).merchantDetail(allTxs, "swiggy", today, SpendingRules("INR", true))
+        val ui = com.pocketzero.presentation.insights.MerchantUiState(
+            loading = false, detail = detail, transactions = allTxs.filter { it.merchantKey == "swiggy" }.sortedByDescending { it.occurredAt }, categories = s.categories,
+        )
+        capture("merchant") { com.pocketzero.presentation.insights.MerchantContent(ui, {}, {}) }
     }
 
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun top() { val s = state(); capture("insights_top") { InsightsContent(s, {}, {}) } }

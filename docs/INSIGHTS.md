@@ -58,8 +58,52 @@ From individual spending transactions in the month (before refunds):
   busiest weekday, busiest day of the month (only with 8+ weeks of data), the category with the most payments, and
   the most common amount range.
 
+## Merchants
+
+- **By amount / by visits:** spending transactions in the month (elapsed days for the current month), grouped by
+  merchant. Refunds aren't merchant spending.
+- **vs usual:** this month's amount ÷ the average over 2–3 history months up to the same day − 1. Shown as ▲/▼ from
+  ±15%, otherwise "≈ usual".
+- **Top 5 share:** the top five merchants' total ÷ all spending in the month. Spending without a merchant name is
+  counted in the total and mentioned separately.
+- **First time:** merchants with no spending before this month. Only shown when the ledger reaches back two months
+  before the month, so a new install doesn't call everything new.
+- **Merchant screen:** all payments at the merchant. Shows this month, last month, the average of the three months
+  before this one (empty months count as zero), count, average, largest, first payment and a six-month chart. This
+  month isn't shown as a percentage of last month, since it's usually still in progress.
+
+## Recurring payments
+
+- **Detection** (unchanged rules): 3+ charges at regular weekly, monthly, quarterly or yearly intervals with amounts
+  within 15%, or two identical monthly-or-longer charges. A single price change is now allowed: 2+ charges at the old
+  price, then a steady new price between ⅔ and 1.5× the old one. Irregular repeat purchases are never recurring.
+- **Expected amount:** the latest charge after a price change, otherwise the typical (median) amount.
+- **Next date:** the last charge plus one calendar week, month, quarter or year, rolled forward past today.
+- **Per month:** weekly × 52 ÷ 12, monthly × 1, quarterly ÷ 3, yearly ÷ 12. Per year = per month × 12.
+- **Price change:** the last charge differs from the previous one by at least 3% (and ₹1).
+- **Match strength:** *strong match* = 4+ charges, all at the expected interval and within 5% of the median;
+  *likely* = 3+ charges; *possible* = two identical charges.
+- **Confirm** marks the latest charge as recurring, as on the payment's detail screen. **Not recurring** hides the
+  merchant from recurring payments, forecasts and fixed costs (and clears your marks); it can be restored.
+
+## Financial health
+
+- **Savings rate:** as above, plus the same calculation over the history months combined.
+- **Fixed vs variable:** this month's spending (gross) that belongs to a recurring payment is fixed; the rest is
+  variable.
+- **Essential vs discretionary:** by category. Defaults: rent, bills, groceries, health, education, transport and fuel
+  are essential; you can change this with *Edit categories*. Cash, "Others", transfers and income are unclassified.
+- **Monthly commitments:** the sum of all recurring payments' monthly costs.
+- **Emergency fund:** savings you enter ÷ average monthly net spending over the history months. It needs at least one
+  full month of history. Pocket Zero never reads bank balances; the figure uses only what you enter, stored on the
+  phone.
+- **Net worth** is not built; it would need assets and liabilities entered by hand.
+
+## Interactions
+
+- Tap a category to open Activity filtered to that category and month.
+- Tap a merchant for the merchant screen; tap an unusual payment to open it.
+
 ## Not yet built (later phases)
 
-Merchant analytics and merchant screens, recurring-payment management (confirm, dismiss, price changes, annual
-cost), financial health (fixed vs variable, essential vs discretionary, commitments, emergency fund), monthly recap
-and spending personality.
+Monthly recap and spending personality.

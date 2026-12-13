@@ -62,6 +62,7 @@ class TransactionRepository @Inject constructor(
     fun observe(id: String): Flow<Transaction?> = dao.observe(id).map { it?.toDomain() }
     fun observeLinkedTo(id: String): Flow<List<Transaction>> = dao.observeLinkedTo(id).map { l -> l.map { it.toDomain() } }
     fun observeSameMerchant(key: String, excludeId: String) = dao.observeSameMerchant(key, excludeId).map { l -> l.map { it.toDomain() } }
+    fun observeByMerchant(key: String): Flow<List<Transaction>> = dao.observeByMerchant(key).map { l -> l.map { it.toDomain() } }
     fun observeReviewCount(): Flow<Int> = dao.observeReviewCount()
     fun observeAutoCapturedSince(from: Long) = dao.observeAutoCapturedSince(from)
     fun observeLastAutoCapture() = dao.observeLastAutoCapture()

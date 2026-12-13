@@ -53,16 +53,22 @@ data class InsightsState(
     val categoryChanges: List<CategoryChange> = emptyList(),
     val behaviour: SpendingBehaviour? = null,
     val smallThresholdMinor: Long = 200_00,
+    val merchants: com.pocketzero.domain.insights.MerchantInsights? = null,
+    val recurringInsights: com.pocketzero.domain.insights.RecurringInsights? = null,
+    val health: com.pocketzero.domain.insights.FinancialHealth? = null,
+    val essentialCategories: Set<String> = com.pocketzero.domain.insights.EssentialCategories.DEFAULT,
+    val dismissedRecurringCount: Int = 0,
 )
 
 @HiltViewModel
 class InsightsViewModel @Inject constructor(
-    transactions: TransactionRepository,
+    private val transactions: TransactionRepository,
     private val settings: SettingsRepository,
     categories: CategoryRepository,
     private val calculator: InsightsCalculator,
     private val recurringDetector: RecurringDetector,
     private val analytics: SpendingAnalytics,
+    private val intelligence: com.pocketzero.domain.insights.Intelligence,
     splits: com.pocketzero.data.repositories.SplitsRepository,
 ) : ViewModel() {
     private val splitsSnapshot = splits.snapshot
@@ -72,6 +78,21 @@ class InsightsViewModel @Inject constructor(
     fun previousMonth() { selected.value = selected.value.minusMonths(1) }
     fun nextMonth() { if (selected.value < YearMonth.now(zone)) selected.value = selected.value.plusMonths(1) }
     fun setSmallThreshold(minor: Long) = viewModelScope.launch { settings.setSmallPurchaseMinor(minor) }
+
+    /** Confirms a detected recurring payment by marking its latest charge as recurring (as on the detail screen). */
+    fun confirmRecurring(item: com.pocketzero.domain.insights.RecurringItem) = viewModelScope.launch {
+        item.pattern.transactionIds.lastOrNull()?.let { transactions.setRecurring(it, true) }
+    }
+
+    /** "Not recurring": hidden from recurring payments, forecasts and fixed costs; manual marks are cleared. */
+    fun dismissRecurring(item: com.pocketzero.domain.insights.RecurringItem) = viewModelScope.launch {
+        settings.dismissRecurring(com.pocketzero.domain.insights.Intelligence.key(item.pattern))
+        if (item.confirmed) item.pattern.transactionIds.forEach { transactions.setRecurring(it, false) }
+    }
+
+    fun restoreDismissedRecurring() = viewModelScope.launch { settings.restoreDismissedRecurring() }
+    fun setEssentialCategories(ids: Set<String>) = viewModelScope.launch { settings.setEssentialCategories(ids) }
+    fun setSavingsBalance(minor: Long?) = viewModelScope.launch { settings.setSavingsBalance(minor) }
 
     private val history = transactions.observeSince(
         YearMonth.now(zone).minusMonths(14).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
@@ -86,7 +107,10 @@ class InsightsViewModel @Inject constructor(
         // Current month is compared with the same days of last month; past months with the whole previous month.
         val previous = if (isCurrent) calculator.previousMonthToDate(txs, today, rules)
         else calculator.month(txs, month.minusMonths(1), today, rules)
-        val recurring = recurringDetector.detect(realTxs)
+        // Payments the user dismissed as "not recurring" are left out everywhere below.
+        val recurring = recurringDetector.detect(realTxs).filter { com.pocketzero.domain.insights.Intelligence.key(it) !in s.dismissedRecurring }
+        val recurringInsights = intelligence.recurring(recurring, realTxs, today, s.dismissedRecurring)
+        val essential = s.essentialCategories ?: com.pocketzero.domain.insights.EssentialCategories.DEFAULT
         val catMap = cats.associateBy { it.id }
         val forecast = if (isCurrent) analytics.forecast(txs, today, rules, recurring) else null
         val pace = if (isCurrent) analytics.pace(txs, today, rules) else null
@@ -118,6 +142,11 @@ class InsightsViewModel @Inject constructor(
             categoryChanges = categoryChanges,
             behaviour = analytics.behaviour(txs, month, today, rules, s.smallPurchaseMinor),
             smallThresholdMinor = s.smallPurchaseMinor,
+            merchants = intelligence.merchants(txs, month, today, rules),
+            recurringInsights = recurringInsights,
+            health = intelligence.health(txs, month, today, rules, summary, recurringInsights, essential, s.savingsBalanceMinor),
+            essentialCategories = essential,
+            dismissedRecurringCount = s.dismissedRecurring.size,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }

@@ -80,12 +80,25 @@ class RecurringDetector(private val zone: ZoneId = ZoneId.systemDefault()) {
 
         val amounts = perDay.map { it.amountMinor }
         val medianAmount = amounts.sorted()[amounts.size / 2].toDouble()
-        val similar = amounts.all { abs(it - medianAmount) <= medianAmount * AMOUNT_TOLERANCE }
+        val similar = amounts.all { abs(it - medianAmount) <= medianAmount * AMOUNT_TOLERANCE } || priceStep(amounts)
         if (!similar) return null
 
         if (perDay.size >= MIN_OCCURRENCES) return cadence
         val identicalAmounts = amounts.distinct().size == 1
         return if (perDay.size == 2 && identicalAmounts && cadence != Cadence.WEEKLY) cadence else null
+    }
+
+    /**
+     * A subscription whose price changed once: at least two charges at the old price, then a steady new price
+     * (between two thirds and one and a half times the old one). Each run stays within 5%.
+     */
+    internal fun priceStep(amounts: List<Long>): Boolean {
+        val changes = (1 until amounts.size).filter { abs(amounts[it] - amounts[it - 1]) > amounts[it - 1] * 0.05 }
+        if (changes.size != 1) return false
+        val i = changes.single()
+        if (i < 2) return false
+        val ratio = amounts[i].toDouble() / amounts[i - 1]
+        return ratio in 0.66..1.5
     }
 
     companion object {

@@ -49,6 +49,12 @@ data class AppSettings(
     val developerMode: Boolean = false,
     /** Insights: purchases at or below this amount count as small purchases. */
     val smallPurchaseMinor: Long = 200_00,
+    /** Recurring payments the user said aren't recurring ("merchantKey|currency"). */
+    val dismissedRecurring: Set<String> = emptySet(),
+    /** Category ids counted as essential spending; null means the defaults. */
+    val essentialCategories: Set<String>? = null,
+    /** Savings the user entered for the emergency-fund estimate; Pocket Zero never reads bank balances. */
+    val savingsBalanceMinor: Long? = null,
     /** Developer option: show "Import bank statement" in Your data. */
     val statementImport: Boolean = false,
     /** The first-launch identity animation has played (it never plays again). */
@@ -92,6 +98,9 @@ class SettingsRepository @Inject constructor(
         val developer = booleanPreferencesKey("developer_mode")
         val statementImport = booleanPreferencesKey("statement_import")
         val smallPurchase = longPreferencesKey("small_purchase_minor")
+        val dismissedRecurring = stringSetPreferencesKey("dismissed_recurring")
+        val essential = stringSetPreferencesKey("essential_categories")
+        val savingsBalance = longPreferencesKey("savings_balance_minor")
         val detectorVersion = intPreferencesKey("detector_rules_version")
         val bootSeen = booleanPreferencesKey("boot_animation_seen")
     }
@@ -122,6 +131,9 @@ class SettingsRepository @Inject constructor(
                 developerMode = p[Keys.developer] ?: d.developerMode,
                 statementImport = p[Keys.statementImport] ?: d.statementImport,
                 smallPurchaseMinor = p[Keys.smallPurchase] ?: d.smallPurchaseMinor,
+                dismissedRecurring = p[Keys.dismissedRecurring] ?: d.dismissedRecurring,
+                essentialCategories = p[Keys.essential],
+                savingsBalanceMinor = p[Keys.savingsBalance],
                 bootAnimationSeen = p[Keys.bootSeen] ?: d.bootAnimationSeen,
             )
         }
@@ -170,6 +182,10 @@ class SettingsRepository @Inject constructor(
     suspend fun setDeveloperMode(v: Boolean) = edit { it[Keys.developer] = v }
     suspend fun setStatementImport(v: Boolean) = edit { it[Keys.statementImport] = v }
     suspend fun setSmallPurchaseMinor(v: Long) = edit { it[Keys.smallPurchase] = v }
+    suspend fun dismissRecurring(key: String) = edit { it[Keys.dismissedRecurring] = (it[Keys.dismissedRecurring] ?: emptySet()) + key }
+    suspend fun restoreDismissedRecurring() = edit { it.remove(Keys.dismissedRecurring) }
+    suspend fun setEssentialCategories(ids: Set<String>) = edit { it[Keys.essential] = ids }
+    suspend fun setSavingsBalance(minor: Long?) = edit { if (minor == null || minor < 0) it.remove(Keys.savingsBalance) else it[Keys.savingsBalance] = minor }
     suspend fun setBootAnimationSeen() = edit { it[Keys.bootSeen] = true }
 
     suspend fun detectorRulesVersion(): Int = context.dataStore.data.first()[Keys.detectorVersion] ?: 1

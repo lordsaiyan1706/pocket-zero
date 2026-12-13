@@ -36,6 +36,7 @@ object EngineModule {
     @Provides fun zone(): ZoneId = ZoneId.systemDefault()
     @Provides @Singleton fun insights(zone: ZoneId) = InsightsCalculator(zone)
     @Provides @Singleton fun analytics(zone: ZoneId) = com.pocketzero.domain.insights.SpendingAnalytics(zone)
+    @Provides @Singleton fun intelligence(zone: ZoneId) = com.pocketzero.domain.insights.Intelligence(zone)
     @Provides @Singleton fun recurring(zone: ZoneId) = RecurringDetector(zone)
 
     @Provides @Singleton
