@@ -74,3 +74,4 @@ app/src/main/java/com/pocketzero/
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the pipeline, the de-duplication rules and the implementation plan.
 See [docs/PLAY_STORE.md](docs/PLAY_STORE.md) for policy and release notes.
+See [docs/SHARED_SPLITS.md](docs/SHARED_SPLITS.md) for the Supabase backend for shared groups (in progress; the app does not use it yet).
