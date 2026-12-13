@@ -126,7 +126,11 @@ fun FriendDetailScreen(vm: SplitsViewModel, friendId: String, nav: SplitsNav) {
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("", onBack = nav::back) { if (p != null) IconAction("edit", "Edit", { editing = true }) }
         if (p == null) return@Column
-        val net = SplitsUi.friendRows(sn).firstOrNull { it.person.id == friendId }?.net ?: 0
+        val nets = SplitsUi.friendRows(sn).firstOrNull { it.person.id == friendId }?.nets.orEmpty()
+        // Balances are per currency; the largest one leads, the rest are listed beneath it.
+        val ordered = nets.entries.sortedByDescending { kotlin.math.abs(it.value) }
+        val leadCurrency = ordered.firstOrNull()?.key ?: currency
+        val net = nets[leadCurrency] ?: 0L
         val perGroup = SplitsUi.friendGroups(sn, friendId)
         val shared = SplitsUi.sharedWith(sn, friendId)
         LazyColumn {
@@ -137,27 +141,37 @@ fun FriendDetailScreen(vm: SplitsViewModel, friendId: String, nav: SplitsNav) {
                     Text(p.name, style = Pz.type.display, color = Pz.colors.primary)
                     listOfNotNull(p.phone, p.email).takeIf { it.isNotEmpty() }?.let { Text(it.joinToString(" · "), style = Pz.type.bodySmall, color = Pz.colors.secondary) }
                     Spacer(Modifier.height(Spacing.sm))
-                    BalanceLine(net, currency, style = Pz.type.body, oweLabel = "You owe ${p.name}", owedLabel = "${p.name} owes you")
+                    if (ordered.isEmpty()) BalanceLine(0, currency, style = Pz.type.body)
+                    ordered.forEach { (cur, n) -> BalanceLine(n, cur, style = Pz.type.body, oweLabel = "You owe ${p.name}", owedLabel = "${p.name} owes you") }
                     Spacer(Modifier.height(Spacing.md))
+                    val me = sn.me?.id
+                    fun settle(cur: String, n: Long) =
+                        if (n < 0) nav.settle(null, me, friendId, -n, currency = cur) else if (n > 0) nav.settle(null, friendId, me, n, currency = cur) else nav.settle(null, me, friendId, currency = cur)
                     Row(Modifier.padding(horizontal = Spacing.screen), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        PrimaryButton("Settle up", {
-                            val me = sn.me?.id
-                            if (net < 0) nav.settle(null, me, friendId, -net) else if (net > 0) nav.settle(null, friendId, me, net) else nav.settle(null, me, friendId)
-                        }, Modifier.weight(1f))
+                        PrimaryButton(if (ordered.size > 1) "Settle $leadCurrency" else "Settle up", { settle(leadCurrency, net) }, Modifier.weight(1f))
                         SecondaryButton("Add expense", { nav.addExpense(friendId = friendId) }, Modifier.weight(1f))
                     }
+                    ordered.drop(1).forEach { (cur, n) ->
+                        SecondaryButton("Settle $cur", { settle(cur, n) }, Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 4.dp))
+                    }
                     SecondaryButton("Remind", {
-                        val text = if (net > 0) "Hi ${p.name}, a quick reminder: you owe me ${Formatters.money(net, currency)} (from Pocket Zero)." else "Hi ${p.name}, here's where we stand: ${if (net < 0) "I owe you ${Formatters.money(-net, currency)}" else "we're settled up"}."
+                        val owes = ordered.filter { it.value > 0 }.joinToString(" and ") { Formatters.money(it.value, it.key) }
+                        val iOwe = ordered.filter { it.value < 0 }.joinToString(" and ") { Formatters.money(-it.value, it.key) }
+                        val text = when {
+                            owes.isNotEmpty() -> "Hi ${p.name}, a quick reminder: you owe me $owes (from Pocket Zero)."
+                            iOwe.isNotEmpty() -> "Hi ${p.name}, here's where we stand: I owe you $iOwe."
+                            else -> "Hi ${p.name}, we're settled up."
+                        }
                         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share"))
                     }, Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm), color = Pz.colors.secondary)
                 }
             }
             if (perGroup.isNotEmpty()) {
                 item { SectionLabel("By group", Modifier.padding(start = Spacing.screen, top = Spacing.lg, bottom = 4.dp)) }
-                items(perGroup, key = { "g" + it.first }) { (gid, n) ->
-                    Row(Modifier.fillMaxWidth().clickable(enabled = gid != null) { gid?.let(nav::group) }.padding(horizontal = Spacing.screen, vertical = 10.dp)) {
-                        Text(gid?.let { sn.groupsById[it]?.name } ?: "Outside groups", style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
-                        Text(Formatters.money(kotlin.math.abs(n), currency), style = Pz.type.mono, color = balanceColor(n))
+                items(perGroup, key = { "g" + it.groupId + it.currency }) { b ->
+                    Row(Modifier.fillMaxWidth().clickable(enabled = b.groupId != null) { b.groupId?.let(nav::group) }.padding(horizontal = Spacing.screen, vertical = 10.dp)) {
+                        Text(b.groupId?.let { sn.groupsById[it]?.name } ?: "Outside groups", style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
+                        Text(Formatters.money(kotlin.math.abs(b.net), b.currency), style = Pz.type.mono, color = balanceColor(b.net))
                     }
                 }
             }

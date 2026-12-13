@@ -52,3 +52,14 @@ runs in one database transaction and is validated, so payers and shares must sum
 The migration is generated from the exported schema and verified with `MigrationTestHelper`. Existing tables are unchanged.
 
 Backups include Splits (backup format v2; older files still import). Delete-all removes Splits data and receipt photos.
+
+## Currencies
+
+Trips abroad are first-class: every group has a currency, and every amount in Splits carries one.
+
+- **Group currency.** Choose it when creating a group (INR, USD, EUR, GBP, AED, SGD, THB, JPY and more under "Other…"). It can be changed while the group is empty; once it has an expense or a payment it is locked, so old balances never change meaning.
+- **Expenses.** A group expense uses the group's currency. A friend-only expense (no group) can be in any currency. An expense created from a bank transaction keeps that transaction's currency, and only groups in that currency can be picked.
+- **Settling up.** A group payment is in the group's currency. A friend-level payment lets you pick the currency, and it only clears balances (and groups) in that currency.
+- **Balances are never mixed.** Friend rows, the summary card and friend detail show one figure per currency ("owes you ₹1,428 · you owe €42.25"), each with its own Settle button. Debt simplification runs per group, so it is per currency too.
+- **No conversion.** Pocket Zero is offline and doesn't fetch exchange rates, so it never converts or adds amounts across currencies. If you want to settle a EUR debt in rupees, record it as a payment in the currency you actually sent.
+- **Whole-unit currencies.** JPY, KRW, VND, IDR, CLP, ISK and HUF have no decimals: amounts can't have them, and equal, percentage and share splits round to whole units (¥1,000 ÷ 3 → ¥334 / ¥333 / ¥333). Storage still uses minor units ×100, so the data model is unchanged.

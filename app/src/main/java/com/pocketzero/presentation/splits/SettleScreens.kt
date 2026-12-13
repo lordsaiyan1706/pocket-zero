@@ -68,9 +68,10 @@ import com.pocketzero.utils.Formatters
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun SettleUpScreen(splitsVm: SplitsViewModel, groupId: String?, from: String?, to: String?, amount: Long?, txId: String?, onDone: () -> Unit, onBack: () -> Unit) {
+fun SettleUpScreen(splitsVm: SplitsViewModel, groupId: String?, from: String?, to: String?, amount: Long?, txId: String?, currency: String?, onDone: () -> Unit, onBack: () -> Unit) {
     val vm: SettleUpViewModel = hiltViewModel()
-    LaunchedEffect(Unit) { vm.start(groupId, from, to, amount, txId) }
+    LaunchedEffect(Unit) { vm.start(groupId, from, to, amount, txId, currency) }
+    val quickCurrencies by vm.quickCurrencies.collectAsStateWithLifecycle()
     val s by vm.state.collectAsStateWithLifecycle()
     val snap by splitsVm.snapshot.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
@@ -124,6 +125,13 @@ fun SettleUpScreen(splitsVm: SplitsViewModel, groupId: String?, from: String?, t
                 )
             }
             Spacer(Modifier.height(Spacing.lg))
+            if (s.groupId == null) {
+                CurrencyChoice(s.currency, quickCurrencies, vm::setCurrency)
+                Spacer(Modifier.height(Spacing.md))
+            } else {
+                Text("In ${s.currency}, the group's currency", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
+                Spacer(Modifier.height(Spacing.md))
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 SettlementMethod.entries.forEach { m -> Chip(m.label, s.method == m, { vm.setMethod(m) }) }
             }

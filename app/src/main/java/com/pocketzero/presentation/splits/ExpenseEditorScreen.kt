@@ -101,12 +101,14 @@ fun ExpenseEditorScreen(
     LaunchedEffect(Unit) { vm.start(editId, groupId, friendId, txId) }
     val s by vm.state.collectAsStateWithLifecycle()
     val cats by splitsVm.categories.collectAsStateWithLifecycle()
+    val mainCurrency by splitsVm.currency.collectAsStateWithLifecycle()
     val snap by splitsVm.snapshot.collectAsStateWithLifecycle()
     var step by rememberSaveable { mutableStateOf(Step.MAIN) }
     var pickGroup by remember { mutableStateOf(false) }
     var pickCategory by remember { mutableStateOf(false) }
     var pickDate by remember { mutableStateOf(false) }
     var addPeople by remember { mutableStateOf(false) }
+    var pickCurrency by remember { mutableStateOf(false) }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::attachReceipt) }
 
     LaunchedEffect(s.saved) { if (s.saved) onDone(s.groupId) }
@@ -150,6 +152,16 @@ fun ExpenseEditorScreen(
                 }
                     ThinDivider()
                     SettingRow("Group", value = s.groupId?.let { sn.groupsById[it]?.name } ?: "None · friends", onClick = { pickGroup = true })
+                    SettingRow(
+                        "Currency",
+                        subtitle = when {
+                            s.source != null -> "Same as the payment it was split from"
+                            s.groupId != null -> "Set by the group"
+                            else -> null
+                        },
+                        value = "${Formatters.symbol(s.currency).trim()} ${s.currency}",
+                        onClick = if (s.currencyLocked) null else ({ pickCurrency = true }),
+                    )
                     if (s.groupId == null) SettingRow("With", value = s.people.filter { it != sn.me?.id }.joinToString(", ") { name(it) }.ifEmpty { "Add people" }, onClick = { addPeople = true })
                     SettingRow("Paid by", value = if (s.singlePayer != null) name(s.singlePayer!!) else "${s.payers.size} people", onClick = { step = Step.PAYER })
                     SettingRow("Split", value = s.splitSummary, onClick = { step = Step.SPLIT })
@@ -197,10 +209,14 @@ fun ExpenseEditorScreen(
                 SectionLabel("Group", Modifier.padding(horizontal = Spacing.screen))
                 SettingRow("None · split with friends", icon = "person_add", onClick = { vm.setGroup(null); pickGroup = false })
                 sn.groups.filter { !it.archived }.forEach { g ->
-                    Row(Modifier.fillMaxWidth().clickable { vm.setGroup(g.id); pickGroup = false }.padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val allowed = s.source == null || g.currency == s.source!!.currency
+                    Row(Modifier.fillMaxWidth().clickable(enabled = allowed) { vm.setGroup(g.id); pickGroup = false }.padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconTile(g.icon, size = 32.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text(g.name, style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) {
+                            Text(g.name, style = Pz.type.body, color = if (allowed) Pz.colors.primary else Pz.colors.tertiary)
+                            Text(g.currency + if (!allowed) " · payment is in ${s.source?.currency}" else "", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
+                        }
                         if (g.id == s.groupId) AppIcon("check", size = 18.dp, color = Pz.colors.income)
                     }
                 }
@@ -226,6 +242,15 @@ fun ExpenseEditorScreen(
             }
         }
         if (newPerson) PersonDialog("New person", { newPerson = false }) { n, ph, em -> splitsVm.addPerson(n, ph, em) { p -> vm.addFriend(p.id); newPerson = false } }
+    }
+    if (pickCurrency) {
+        ModalBottomSheet(onDismissRequest = { pickCurrency = false }, containerColor = Pz.colors.surface) {
+            Column(Modifier.padding(horizontal = Spacing.screen).padding(bottom = Spacing.lg).navigationBarsPadding()) {
+                SectionLabel("Currency")
+                Spacer(Modifier.height(Spacing.sm))
+                CurrencyChoice(s.currency, (listOf(mainCurrency) + SplitsUi.currencies(sn)).distinct(), { vm.setCurrency(it); pickCurrency = false })
+            }
+        }
     }
     if (pickCategory) {
         ModalBottomSheet(onDismissRequest = { pickCategory = false }, containerColor = Pz.colors.surface) {

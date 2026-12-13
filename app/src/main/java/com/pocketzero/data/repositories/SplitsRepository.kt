@@ -107,11 +107,22 @@ class SplitsRepository @Inject constructor(private val db: PocketZeroDatabase) {
             id
         }
 
-    suspend fun updateGroup(id: String, name: String, kind: GroupKind, icon: String, description: String?, simplify: Boolean, now: Long = System.currentTimeMillis()) {
-        val g = dao.group(id) ?: return
+    suspend fun updateGroup(
+        id: String, name: String, kind: GroupKind, icon: String, description: String?, simplify: Boolean,
+        currency: String? = null, now: Long = System.currentTimeMillis(),
+    ) = db.withTransaction {
+        val g = dao.group(id) ?: return@withTransaction
         if (name.isBlank()) throw SplitValidationException("Give the group a name")
-        dao.upsertGroup(g.copy(name = name.trim(), kind = kind, icon = icon, description = description?.trim()?.ifEmpty { null }, simplifyDebts = simplify, updatedAt = now))
+        val newCurrency = currency ?: g.currency
+        // Changing currency would relabel existing amounts, so it's only allowed while the group is empty.
+        if (newCurrency != g.currency && (dao.groupExpenses(id).isNotEmpty() || dao.groupSettlements(id).isNotEmpty())) {
+            throw SplitValidationException("The currency can't change once the group has expenses or payments")
+        }
+        dao.upsertGroup(g.copy(name = name.trim(), kind = kind, icon = icon, description = description?.trim()?.ifEmpty { null }, simplifyDebts = simplify, currency = newCurrency, updatedAt = now))
     }
+
+    /** True while a group has no expenses or payments (its currency can still change). */
+    suspend fun isGroupEmpty(id: String): Boolean = dao.groupExpenses(id).isEmpty() && dao.groupSettlements(id).isEmpty()
 
     suspend fun setArchived(id: String, archived: Boolean, now: Long = System.currentTimeMillis()) {
         val g = dao.group(id) ?: return
@@ -168,8 +179,15 @@ class SplitsRepository @Inject constructor(private val db: PocketZeroDatabase) {
         id
     }
 
-    private fun validate(e: SplitExpense) {
+    private suspend fun validate(e: SplitExpense) {
         if (e.title.isBlank()) throw SplitValidationException("Add a description")
+        e.groupId?.let { gid ->
+            val g = dao.group(gid) ?: throw SplitValidationException("This group no longer exists")
+            if (g.currency != e.currency) throw SplitValidationException("Expenses in ${g.name} are in ${g.currency}")
+        }
+        if (!com.pocketzero.utils.Formatters.hasDecimals(e.currency) && e.amountMinor % 100 != 0L) {
+            throw SplitValidationException("${e.currency} amounts have no decimals")
+        }
         if (e.amountMinor <= 0) throw SplitValidationException("Enter an amount above zero")
         if (e.payers.isEmpty() || e.payers.any { it.amountMinor < 0 }) throw SplitValidationException("Choose who paid")
         if (e.payers.sumOf { it.amountMinor } != e.amountMinor) throw SplitValidationException("What people paid must add up to the total")
@@ -192,6 +210,10 @@ class SplitsRepository @Inject constructor(private val db: PocketZeroDatabase) {
     suspend fun recordSettlement(s: Settlement, now: Long = System.currentTimeMillis()): String = db.withTransaction {
         if (s.amountMinor <= 0) throw SplitValidationException("Enter an amount above zero")
         if (s.fromPersonId == s.toPersonId) throw SplitValidationException("Choose two different people")
+        s.groupId?.let { gid ->
+            val g = dao.group(gid) ?: throw SplitValidationException("This group no longer exists")
+            if (g.currency != s.currency) throw SplitValidationException("Payments in ${g.name} are in ${g.currency}")
+        }
         s.linkedTransactionId?.let { tx ->
             val other = dao.settlementForTransaction(tx)
             if (other != null && other.id != s.id && !other.deleted) throw SplitValidationException("This payment is already recorded as a settlement")

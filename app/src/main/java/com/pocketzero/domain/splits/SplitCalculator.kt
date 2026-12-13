@@ -31,7 +31,20 @@ object SplitCalculator {
      * @param inputs per person: ignored for EQUAL; paise for EXACT; basis points (1% = 100) for PERCENT; integer
      *   weights for SHARES. People missing from [inputs] count as 0.
      */
-    fun split(totalMinor: Long, participants: List<String>, method: SplitMethod, inputs: Map<String, Long> = emptyMap()): Result {
+    /**
+     * @param unit allocate in multiples of this many minor units (100 for currencies without decimals, e.g. JPY),
+     *   so nobody's share is a fraction of the smallest coin. [totalMinor] must be a multiple of it.
+     */
+    fun split(totalMinor: Long, participants: List<String>, method: SplitMethod, inputs: Map<String, Long> = emptyMap(), unit: Long = 1L): Result {
+        if (unit > 1L && totalMinor % unit == 0L && method != SplitMethod.EXACT) {
+            return split(totalMinor / unit, participants, method, inputs).let { r ->
+                r.allocations?.let { list -> ok(list.map { it.copy(amountMinor = it.amountMinor * unit) }) } ?: r
+            }
+        }
+        return splitInMinor(totalMinor, participants, method, inputs)
+    }
+
+    private fun splitInMinor(totalMinor: Long, participants: List<String>, method: SplitMethod, inputs: Map<String, Long>): Result {
         if (totalMinor <= 0) return fail(SplitError.NonPositiveTotal)
         val people = participants.distinct()
         if (people.isEmpty()) return fail(SplitError.NoParticipants)

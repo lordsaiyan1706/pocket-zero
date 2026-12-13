@@ -57,7 +57,10 @@ class SettleUpViewModel @Inject constructor(
     private var started = false
     private var me: String? = null
 
-    fun start(groupId: String?, from: String?, to: String?, amount: Long?, txId: String?) {
+    /** Currencies offered as quick choices outside groups: ones already in use, plus the main one. */
+    val quickCurrencies = MutableStateFlow<List<String>>(emptyList())
+
+    fun start(groupId: String?, from: String?, to: String?, amount: Long?, txId: String?, currency: String? = null) {
         if (started) return
         started = true
         viewModelScope.launch {
@@ -69,8 +72,13 @@ class SettleUpViewModel @Inject constructor(
                 tx?.type == TransactionType.INCOME -> null to me
                 else -> me to null
             }
+            val snap = splits.snapshot.first()
+            val main = settings.current().currency
+            quickCurrencies.value = (listOf(main) + SplitsUi.currencies(snap)).distinct()
+            // In a group the group's currency applies; otherwise the one asked for, the payment's, or the main one.
+            val cur = groupId?.let { snap.groupsById[it]?.currency } ?: currency ?: tx?.currency ?: main
             _state.value = SettleState(
-                loaded = true, groupId = groupId, from = f, to = t, currency = tx?.currency ?: settings.current().currency,
+                loaded = true, groupId = groupId, from = f, to = t, currency = cur,
                 amountText = (amount ?: tx?.amountMinor)?.let { Money.toDecimal(it).stripTrailingZeros().toPlainString() } ?: "",
                 linked = tx, method = if (tx != null) SettlementMethod.UPI else SettlementMethod.CASH,
                 date = tx?.let { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() } ?: LocalDate.now(zone),
@@ -85,8 +93,8 @@ class SettleUpViewModel @Inject constructor(
         val f = s.from
         val t = s.to
         val outstanding = if (f != null && t != null) {
-            val ex = snap.expenses.filter { s.groupId == null || it.groupId == s.groupId }
-            val st = snap.settlements.filter { s.groupId == null || it.groupId == s.groupId }
+            val ex = snap.expenses.filter { (s.groupId == null || it.groupId == s.groupId) && it.currency == s.currency }
+            val st = snap.settlements.filter { (s.groupId == null || it.groupId == s.groupId) && it.currency == s.currency }
             BalanceCalculator.between(BalanceCalculator.pairwise(ex, st), t, f).let { if (it > 0) it else 0 }
                 .let { pair -> if (pair > 0 || s.groupId == null) pair else simplifiedOwed(snap, s.groupId, f, t) }
         } else 0L
@@ -107,6 +115,13 @@ class SettleUpViewModel @Inject constructor(
     fun setTo(id: String) = viewModelScope.launch { _state.update { it.copy(to = id) }; recompute(prefillAmount = true) }
     fun swap() = viewModelScope.launch { _state.update { it.copy(from = it.to, to = it.from) }; recompute(prefillAmount = true) }
     fun setAmount(t: String) = viewModelScope.launch { _state.update { it.copy(amountText = t.filter { c -> c.isDigit() || c == '.' }.take(12), error = null) }; refreshCandidates() }
+    /** Only outside groups; a group's payments are always in its currency. */
+    fun setCurrency(c: String) = viewModelScope.launch {
+        if (_state.value.groupId != null) return@launch
+        _state.update { it.copy(currency = c, linked = it.linked?.takeIf { tx -> tx.currency == c }) }
+        recompute(prefillAmount = true)
+    }
+
     fun setMethod(m: SettlementMethod) = _state.update { it.copy(method = m) }
     fun setNote(n: String) = _state.update { it.copy(note = n.take(120)) }
     fun setDate(d: LocalDate) = viewModelScope.launch { _state.update { it.copy(date = d) }; refreshCandidates() }
@@ -136,9 +151,10 @@ class SettleUpViewModel @Inject constructor(
                 val parts = if (s.groupId != null) listOf<Pair<String?, Long>>(s.groupId to s.amountMinor) else {
                     // A payment between friends clears their debts group by group, so group balances stay right too.
                     val snap = splits.snapshot.first()
-                    val scopes = (snap.expenses.map { it.groupId } + snap.settlements.map { it.groupId }).distinct()
+                    // Only scopes in this payment's currency can absorb it.
+                    val scopes = (snap.expenses.filter { it.currency == s.currency }.map { it.groupId } + snap.settlements.filter { it.currency == s.currency }.map { it.groupId }).distinct()
                     val owed = scopes.associateWith { gid ->
-                        val pairs = BalanceCalculator.pairwise(snap.expenses.filter { it.groupId == gid }, snap.settlements.filter { it.groupId == gid })
+                        val pairs = BalanceCalculator.pairwise(snap.expenses.filter { it.groupId == gid && it.currency == s.currency }, snap.settlements.filter { it.groupId == gid && it.currency == s.currency })
                         BalanceCalculator.between(pairs, s.to!!, s.from!!)
                     }
                     com.pocketzero.domain.splits.SettlementAllocator.allocate(s.amountMinor, owed)

@@ -68,7 +68,7 @@ interface SplitsNav {
     fun friend(id: String)
     fun addExpense(groupId: String? = null, friendId: String? = null, transactionId: String? = null)
     fun expense(id: String)
-    fun settle(groupId: String? = null, from: String? = null, to: String? = null, amount: Long? = null, transactionId: String? = null)
+    fun settle(groupId: String? = null, from: String? = null, to: String? = null, amount: Long? = null, transactionId: String? = null, currency: String? = null)
     fun groupSettings(id: String)
     fun history(groupId: String?)
     fun simplify(groupId: String)
@@ -131,26 +131,44 @@ fun SplitsDashboardScreen(vm: SplitsViewModel, nav: SplitsNav) {
     }
 }
 
+/** Totals in your main currency; other currencies (e.g. a trip abroad) are listed beneath, never added in. */
 @Composable
-private fun Summary(o: Overview, currency: String) {
+private fun Summary(byCurrency: Map<String, Overview>, primary: String) {
+    val lead = if (byCurrency.containsKey(primary) || byCurrency.isEmpty()) primary else byCurrency.keys.first()
+    val o = byCurrency[lead] ?: Overview(0, 0)
+    val others = byCurrency.filterKeys { it != lead }
     val owe = animatedMinor(o.youOwe)
     val owed = animatedMinor(o.youAreOwed)
     Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.lg).fillMaxWidth().pzSurface(Elevation.Floating, RoundedCornerShape(18.dp), grain = true)) {
         Row(Modifier.fillMaxWidth().padding(Spacing.md)) {
             Column(Modifier.weight(1f)) {
                 Text("You owe", style = Pz.type.bodySmall, color = Pz.colors.secondary)
-                Text(Formatters.money(owe, currency), style = Pz.type.monoLarge, color = if (o.youOwe > 0) Pz.colors.expense else Pz.colors.primary)
+                Text(Formatters.money(owe, lead), style = Pz.type.monoLarge, color = if (o.youOwe > 0) Pz.colors.expense else Pz.colors.primary)
             }
             Box(Modifier.width(2.dp).height(44.dp).background(Brush.horizontalGradient(listOf(Pz.materials.edgeShade, Pz.materials.edgeLight))))
             Column(Modifier.weight(1f).padding(start = Spacing.md)) {
                 Text("You are owed", style = Pz.type.bodySmall, color = Pz.colors.secondary)
-                Text(Formatters.money(owed, currency), style = Pz.type.monoLarge, color = if (o.youAreOwed > 0) Pz.colors.income else Pz.colors.primary)
+                Text(Formatters.money(owed, lead), style = Pz.type.monoLarge, color = if (o.youAreOwed > 0) Pz.colors.income else Pz.colors.primary)
             }
         }
         ThinDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 10.dp)) {
             Text("Net balance", style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.weight(1f))
-            BalanceLine(o.net, currency, oweLabel = "You owe", owedLabel = "You get back")
+            BalanceLine(o.net, lead, oweLabel = "You owe", owedLabel = "You get back")
+        }
+        others.forEach { (cur, ov) ->
+            ThinDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(cur, style = Pz.type.label, color = Pz.colors.secondary, modifier = Modifier.width(44.dp))
+                Text(
+                    listOfNotNull(
+                        ov.youAreOwed.takeIf { it > 0 }?.let { "owed ${Formatters.money(it, cur)}" },
+                        ov.youOwe.takeIf { it > 0 }?.let { "you owe ${Formatters.money(it, cur)}" },
+                    ).joinToString(" · "),
+                    style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.weight(1f),
+                )
+                BalanceLine(ov.net, cur, oweLabel = "Net", owedLabel = "Net +")
+            }
         }
     }
 }
@@ -247,7 +265,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.friendList(s: SplitsS
                 Text(r.person.name, style = Pz.type.body, color = Pz.colors.primary)
                 Text(if (r.groupNames.isEmpty()) "No shared groups" else r.groupNames.joinToString(", "), style = Pz.type.bodySmall, color = Pz.colors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            BalanceLine(r.net, currency, oweLabel = "You owe", owedLabel = "Owes you")
+            // One line per currency; balances in different currencies are never combined.
+            Column(horizontalAlignment = Alignment.End) {
+                if (r.settled) BalanceLine(0, currency)
+                r.nets.entries.sortedByDescending { kotlin.math.abs(it.value) }.forEach { (cur, n) -> BalanceLine(n, cur, oweLabel = "You owe", owedLabel = "Owes you") }
+            }
         }
     }
     item { SecondaryButton("Add friend", onAdd, Modifier.fillMaxWidth().padding(Spacing.screen)) }

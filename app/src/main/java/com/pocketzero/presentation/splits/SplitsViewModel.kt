@@ -46,17 +46,17 @@ class SplitsViewModel @Inject constructor(
         }
     }
 
-    fun createGroup(name: String, kind: GroupKind, icon: String, description: String?, members: List<String>, onCreated: (String) -> Unit) =
+    fun createGroup(name: String, kind: GroupKind, icon: String, description: String?, members: List<String>, groupCurrency: String, onCreated: (String) -> Unit) =
         viewModelScope.launch {
             try {
-                onCreated(repo.createGroup(name, kind, icon, description, currency.value, members))
+                onCreated(repo.createGroup(name, kind, icon, description, groupCurrency, members))
             } catch (e: SplitValidationException) {
                 _messages.emit(e.message ?: "Couldn't create group")
             }
         }
 
-    fun updateGroup(id: String, name: String, kind: GroupKind, icon: String, description: String?, simplify: Boolean, onDone: () -> Unit) =
-        act("Group updated", onDone) { repo.updateGroup(id, name, kind, icon, description, simplify) }
+    fun updateGroup(id: String, name: String, kind: GroupKind, icon: String, description: String?, simplify: Boolean, groupCurrency: String, onDone: () -> Unit) =
+        act("Group updated", onDone) { repo.updateGroup(id, name, kind, icon, description, simplify, groupCurrency) }
 
     fun setArchived(id: String, archived: Boolean) = act(if (archived) "Group archived" else "Group restored") { repo.setArchived(id, archived) }
     fun deleteGroup(id: String, onDone: () -> Unit) = act("Group deleted", onDone) { repo.deleteGroup(id) }

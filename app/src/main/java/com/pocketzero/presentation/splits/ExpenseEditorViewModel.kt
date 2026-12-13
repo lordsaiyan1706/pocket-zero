@@ -70,7 +70,10 @@ data class EditorState(
         }
     }
 
-    val split: SplitCalculator.Result get() = SplitCalculator.split(amountMinor, participants, method, numericInputs())
+    val split: SplitCalculator.Result get() = SplitCalculator.split(amountMinor, participants, method, numericInputs(), com.pocketzero.utils.Formatters.splitUnit(currency))
+
+    /** The currency is set by the group, or by the payment this was split from; otherwise it's the user's choice. */
+    val currencyLocked: Boolean get() = groupId != null || source != null
 
     val payers: List<Allocation>
         get() = singlePayer?.let { listOf(Allocation(it, amountMinor)) }
@@ -127,10 +130,11 @@ class ExpenseEditorViewModel @Inject constructor(
                 return@launch
             }
             val tx = txId?.let { transactions.get(it) }
-            val initialGroup = groupId?.takeIf { snapshot.groupsById.containsKey(it) }
+            // A split payment keeps its currency, so only groups in that currency can hold it.
+            val initialGroup = groupId?.takeIf { snapshot.groupsById[it]?.let { g -> tx == null || g.currency == tx.currency } == true }
             val people = peopleFor(initialGroup, listOfNotNull(me.id, friendId))
             _state.value = EditorState(
-                loaded = true, groupId = initialGroup, currency = tx?.currency ?: currency,
+                loaded = true, groupId = initialGroup, currency = tx?.currency ?: initialGroup?.let { snapshot.groupsById[it]?.currency } ?: currency,
                 amountText = tx?.let { plain(it.amountMinor) } ?: "", title = tx?.merchant ?: "",
                 categoryId = tx?.categoryId?.takeIf { it != CategoryIds.TRANSFERS && it != CategoryIds.INCOME } ?: CategoryIds.OTHERS,
                 date = tx?.let { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() } ?: LocalDate.now(zone),
@@ -147,7 +151,18 @@ class ExpenseEditorViewModel @Inject constructor(
         return (listOfNotNull(me) + base + extra).distinct()
     }
 
-    fun setAmount(t: String) = _state.update { it.copy(amountText = t.filter { c -> c.isDigit() || c == '.' }.take(12), error = null) }.also { refreshLinks() }
+    fun setAmount(t: String) = _state.update {
+        val decimals = com.pocketzero.utils.Formatters.hasDecimals(it.currency)
+        it.copy(amountText = t.filter { c -> c.isDigit() || (decimals && c == '.') }.take(12), error = null)
+    }.also { refreshLinks() }
+
+    /** Outside groups only, and not for a split payment (it keeps the payment's currency). */
+    fun setCurrency(c: String) = _state.update { s ->
+        if (s.currencyLocked) s else s.copy(
+            currency = c,
+            amountText = if (com.pocketzero.utils.Formatters.hasDecimals(c)) s.amountText else s.amountText.substringBefore('.'),
+        )
+    }.also { refreshLinks() }
     fun setTitle(t: String) = _state.update { it.copy(title = t.take(60), error = null) }
     fun setCategory(id: String) = _state.update { it.copy(categoryId = id) }
     fun setDate(d: LocalDate) = _state.update { it.copy(date = d) }.also { refreshLinks() }
@@ -155,7 +170,11 @@ class ExpenseEditorViewModel @Inject constructor(
 
     fun setGroup(groupId: String?) = _state.update { s ->
         val people = peopleFor(groupId, if (groupId == null) s.participants else emptyList())
-        s.copy(groupId = groupId, people = people, participants = people, singlePayer = s.singlePayer?.takeIf { it in people } ?: snapshot.me?.id, payerAmounts = emptyMap())
+        val groupCurrency = groupId?.let { snapshot.groupsById[it]?.currency }
+        s.copy(
+            groupId = groupId, people = people, participants = people, singlePayer = s.singlePayer?.takeIf { it in people } ?: snapshot.me?.id, payerAmounts = emptyMap(),
+            currency = s.source?.currency ?: groupCurrency ?: s.currency,
+        )
     }
 
     /** Outside a group: add a friend to the people this expense can involve. */
@@ -175,7 +194,7 @@ class ExpenseEditorViewModel @Inject constructor(
             SplitMethod.EQUAL -> emptyMap()
             SplitMethod.SHARES -> s.participants.associateWith { "1" }
             SplitMethod.PERCENT -> SplitCalculator.byWeights(10_000, s.participants.associateWith { 1L }).associate { it.personId to plain(it.amountMinor) }
-            SplitMethod.EXACT -> (SplitCalculator.split(s.amountMinor.coerceAtLeast(1), s.participants.ifEmpty { listOfNotNull(snapshot.me?.id) }, SplitMethod.EQUAL).allocations ?: emptyList())
+            SplitMethod.EXACT -> (SplitCalculator.split(s.amountMinor.coerceAtLeast(1), s.participants.ifEmpty { listOfNotNull(snapshot.me?.id) }, SplitMethod.EQUAL, unit = com.pocketzero.utils.Formatters.splitUnit(s.currency)).allocations ?: emptyList())
                 .associate { it.personId to plain(it.amountMinor) }
         }
         s.copy(method = m, inputs = defaults)

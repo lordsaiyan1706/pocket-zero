@@ -142,7 +142,7 @@ private fun MembershipCard(g: SplitGroup, members: Int, total: Long, myNet: Long
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(g.kind.label.uppercase() + if (g.archived) " · ARCHIVED" else "", style = Pz.type.label.copy(fontSize = 10.sp), color = Pz.colors.secondary)
+                Text(g.kind.label.uppercase() + " · " + g.currency + if (g.archived) " · ARCHIVED" else "", style = Pz.type.label.copy(fontSize = 10.sp), color = Pz.colors.secondary)
                 Spacer(Modifier.height(4.dp))
                 Text(g.name, style = Pz.type.display, color = Pz.colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
@@ -325,6 +325,10 @@ fun GroupFormScreen(vm: SplitsViewModel, groupId: String?, nav: SplitsNav, onCre
     var icon by rememberSaveable { mutableStateOf(existing?.icon ?: GroupKind.TRIP.icon) }
     var description by rememberSaveable { mutableStateOf(existing?.description ?: "") }
     var simplify by rememberSaveable { mutableStateOf(existing?.simplifyDebts ?: true) }
+    val mainCurrency by vm.currency.collectAsStateWithLifecycle()
+    var groupCurrency by rememberSaveable { mutableStateOf(existing?.currency ?: mainCurrency) }
+    // Currency can change only while the group has nothing recorded in it.
+    val currencyLocked = existing != null && (s.groupExpenses(existing.id).isNotEmpty() || s.groupSettlements(existing.id).isNotEmpty())
     val selected = remember { mutableStateListOf<String>() }
     var newPerson by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -348,6 +352,16 @@ fun GroupFormScreen(vm: SplitsViewModel, groupId: String?, nav: SplitsNav, onCre
             Spacer(Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 GroupKind.entries.forEach { k -> Chip(k.label, k == kind, { if (icon == kind.icon) icon = k.icon; kind = k }) }
+            }
+            Spacer(Modifier.height(Spacing.md))
+            Text("Currency", style = Pz.type.bodySmall, color = Pz.colors.secondary)
+            Spacer(Modifier.height(6.dp))
+            if (currencyLocked) {
+                Text("${Formatters.symbol(groupCurrency).trim()} $groupCurrency · ${Formatters.currencyName(groupCurrency)}", style = Pz.type.body, color = Pz.colors.primary)
+                Text("Fixed once the group has expenses or payments.", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
+            } else {
+                CurrencyChoice(groupCurrency, (listOf(mainCurrency) + SplitsUi.currencies(s)).distinct(), { groupCurrency = it })
+                Text("All expenses and settlements in this group use it. Handy for trips abroad.", style = Pz.type.bodySmall, color = Pz.colors.tertiary, modifier = Modifier.padding(top = 6.dp))
             }
             Spacer(Modifier.height(Spacing.md))
             Text("Description (optional)", style = Pz.type.bodySmall, color = Pz.colors.secondary)
@@ -382,8 +396,8 @@ fun GroupFormScreen(vm: SplitsViewModel, groupId: String?, nav: SplitsNav, onCre
         PrimaryButton(
             if (existing == null) "Create group" else "Save",
             {
-                if (existing == null) vm.createGroup(name, kind, icon, description, selected.toList(), onCreated)
-                else vm.updateGroup(existing.id, name, kind, icon, description, simplify, nav::back)
+                if (existing == null) vm.createGroup(name, kind, icon, description, selected.toList(), groupCurrency, onCreated)
+                else vm.updateGroup(existing.id, name, kind, icon, description, simplify, groupCurrency, nav::back)
             },
             Modifier.fillMaxWidth().padding(Spacing.screen).navigationBarsPadding(), enabled = name.isNotBlank(),
         )

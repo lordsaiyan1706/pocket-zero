@@ -15,16 +15,34 @@ import java.util.Locale
 object Formatters {
     val supportedCurrencies = listOf("INR", "USD", "EUR", "GBP", "AED", "SGD")
 
+    /** Currencies offered for shared expenses (trips abroad). Codes are ISO 4217. */
+    val travelCurrencies = listOf(
+        "INR", "USD", "EUR", "GBP", "AED", "SGD", "THB", "JPY", "AUD", "CAD", "CHF", "MYR",
+        "IDR", "LKR", "NPR", "HKD", "VND", "KRW", "NZD", "QAR", "SAR", "MVR", "BTN", "CNY",
+    )
+
+    /** Currencies that have no minor unit in everyday use; amounts are shown and split in whole units. */
+    private val zeroDecimal = setOf("JPY", "KRW", "VND", "IDR", "CLP", "ISK", "HUF")
+
+    fun hasDecimals(currency: String) = currency !in zeroDecimal
+
+    /** Smallest amount to split by, in minor units (whole units for zero-decimal currencies). */
+    fun splitUnit(currency: String): Long = if (hasDecimals(currency)) 1L else 100L
+
+    fun currencyName(code: String): String = runCatching { Currency.getInstance(code).getDisplayName(Locale.ENGLISH) }.getOrDefault(code)
+
     fun symbol(currency: String): String = when (currency) {
         "INR" -> "₹"
         "USD" -> "$"
         "EUR" -> "€"
         "GBP" -> "£"
+        "JPY", "CNY" -> "¥"
         else -> runCatching { Currency.getInstance(currency).getSymbol(Locale.ENGLISH) }.getOrDefault(currency) + " "
     }
 
     /** Indian digit grouping for INR (1,20,000.00); international grouping otherwise. */
-    fun number(minor: Long, currency: String, decimals: Boolean = true): String {
+    fun number(minor: Long, currency: String, decimalsWanted: Boolean = true): String {
+        val decimals = decimalsWanted && hasDecimals(currency)
         val value = Money.toDecimal(minor)
         val symbols = DecimalFormatSymbols(Locale.US)
         val pattern = if (currency == "INR") "##,##,##0" else "#,##0"

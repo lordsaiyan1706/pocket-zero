@@ -63,7 +63,7 @@ class SplitsRenderTest {
         override fun friend(id: String) {}
         override fun addExpense(groupId: String?, friendId: String?, transactionId: String?) {}
         override fun expense(id: String) {}
-        override fun settle(groupId: String?, from: String?, to: String?, amount: Long?, transactionId: String?) {}
+        override fun settle(groupId: String?, from: String?, to: String?, amount: Long?, transactionId: String?, currency: String?) {}
         override fun groupSettings(id: String) {}
         override fun history(groupId: String?) {}
         override fun simplify(groupId: String) {}
@@ -89,6 +89,8 @@ class SplitsRenderTest {
         repo.saveExpense(SplitExpense("", groupId, "Villa (2 nights)", 12_000_00, "INR", "travel", at(10), SplitMethod.EQUAL, listOf(Allocation(me, 12_000_00)), eq(12_000_00, five)))
         repo.saveExpense(SplitExpense("", groupId, "Cabs", 2_000_00, "INR", "transport", at(9), SplitMethod.EQUAL, listOf(Allocation(rohan, 2_000_00)), eq(2_000_00, five)))
         repo.saveExpense(SplitExpense("", flat, "Groceries", 1_360_00, "INR", "groceries", at(8), SplitMethod.EQUAL, listOf(Allocation(rohan, 1_360_00)), eq(1_360_00, listOf(me, rohan))))
+        val lisbon = repo.createGroup("Lisbon", GroupKind.TRIP, "plane", null, "EUR", listOf(ankit))
+        repo.saveExpense(SplitExpense("", lisbon, "Tram & pastéis", 84_50, "EUR", "food", at(7), SplitMethod.EQUAL, listOf(Allocation(ankit, 84_50)), eq(84_50, listOf(me, ankit))))
         repo.recordSettlement(Settlement("", groupId, vishnu, me, 1_000_00, "INR", SettlementMethod.UPI, at(12)))
         vm = SplitsViewModel(repo, SettingsRepository(context), CategoryRepository(db))
     }

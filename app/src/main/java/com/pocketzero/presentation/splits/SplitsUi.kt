@@ -9,7 +9,11 @@ import com.pocketzero.domain.splits.SplitGroup
 import com.pocketzero.domain.splits.Transfer
 
 data class GroupRow(val group: SplitGroup, val memberCount: Int, val totalMinor: Long, val myNet: Long)
-data class FriendRow(val person: Person, val net: Long, val groupNames: List<String>)
+/** A friend's balance with you, kept separately per currency (non-zero entries only). */
+data class FriendRow(val person: Person, val nets: Map<String, Long>, val groupNames: List<String>) {
+    fun net(currency: String): Long = nets[currency] ?: 0L
+    val settled: Boolean get() = nets.isEmpty()
+}
 data class Overview(val youOwe: Long, val youAreOwed: Long) { val net get() = youAreOwed - youOwe }
 
 /** One line in a group's history: an expense or a settlement, newest first. */
@@ -31,19 +35,33 @@ object SplitsUi {
         .filter { includeArchived || !it.archived }
         .map { g -> GroupRow(g, s.activeMembers(g.id).size, s.groupExpenses(g.id).sumOf { it.amountMinor }, s.groupNets(g.id)[s.me?.id] ?: 0) }
 
-    /** Friend balances across every group and non-group expense, from your point of view. */
+    /** Currencies that appear anywhere in Splits. */
+    fun currencies(s: SplitsSnapshot): List<String> = (s.expenses.map { it.currency } + s.settlements.map { it.currency }).distinct()
+
+    /** Pairwise debts for one currency. Amounts in different currencies are never added together. */
+    fun pairwise(s: SplitsSnapshot, currency: String, groupId: String? = null, anyGroup: Boolean = true) =
+        BalanceCalculator.pairwise(
+            s.expenses.filter { it.currency == currency && (anyGroup || it.groupId == groupId) },
+            s.settlements.filter { it.currency == currency && (anyGroup || it.groupId == groupId) },
+        )
+
+    /** Friend balances across every group and non-group expense, per currency, from your point of view. */
     fun friendRows(s: SplitsSnapshot): List<FriendRow> {
-        val me = s.me?.id ?: return s.friends().map { FriendRow(it, 0, emptyList()) }
-        val pairs = BalanceCalculator.pairwise(s.expenses, s.settlements)
+        val me = s.me?.id
+        val byCurrency = currencies(s).associateWith { pairwise(s, it) }
         return s.friends().map { p ->
             val groups = s.memberships.filter { it.personId == p.id && it.active }.mapNotNull { s.groupsById[it.groupId]?.name }
-            FriendRow(p, BalanceCalculator.between(pairs, me, p.id), groups)
-        }.sortedWith(compareByDescending<FriendRow> { it.net != 0L }.thenBy { it.person.name.lowercase() })
+            val nets = if (me == null) emptyMap() else byCurrency.mapValues { (_, pairs) -> BalanceCalculator.between(pairs, me, p.id) }.filterValues { it != 0L }
+            FriendRow(p, nets, groups)
+        }.sortedWith(compareByDescending<FriendRow> { !it.settled }.thenBy { it.person.name.lowercase() })
     }
 
-    fun overview(s: SplitsSnapshot): Overview {
+    /** Totals per currency: what you owe and are owed, summed over friends. */
+    fun overview(s: SplitsSnapshot): Map<String, Overview> {
         val rows = friendRows(s)
-        return Overview(youOwe = rows.filter { it.net < 0 }.sumOf { -it.net }, youAreOwed = rows.filter { it.net > 0 }.sumOf { it.net })
+        return currencies(s).associateWith { c ->
+            Overview(youOwe = rows.sumOf { (-it.net(c)).coerceAtLeast(0) }, youAreOwed = rows.sumOf { it.net(c).coerceAtLeast(0) })
+        }.filterValues { it.youOwe != 0L || it.youAreOwed != 0L }
     }
 
     fun groupItems(s: SplitsSnapshot, groupId: String): List<GroupItem> =
@@ -57,14 +75,19 @@ object SplitsUi {
         else DebtSimplifier.unsimplified(BalanceCalculator.pairwise(s.groupExpenses(groupId), s.groupSettlements(groupId)))
     }
 
-    /** Shared expenses between you and one friend, and their balance per group. */
-    fun friendGroups(s: SplitsSnapshot, friendId: String): List<Pair<String?, Long>> {
+    /** Your balance with one friend in each group (or outside groups), with that scope's currency. */
+    data class ScopeBalance(val groupId: String?, val currency: String, val net: Long)
+
+    fun friendGroups(s: SplitsSnapshot, friendId: String): List<ScopeBalance> {
         val me = s.me?.id ?: return emptyList()
-        val scopes = (s.expenses.map { it.groupId } + s.settlements.map { it.groupId }).distinct()
-        return scopes.mapNotNull { gid ->
-            val pairs = BalanceCalculator.pairwise(s.expenses.filter { it.groupId == gid }, s.settlements.filter { it.groupId == gid })
+        val scopes = (s.expenses.map { it.groupId to it.currency } + s.settlements.map { it.groupId to it.currency }).distinct()
+        return scopes.mapNotNull { (gid, cur) ->
+            val pairs = BalanceCalculator.pairwise(
+                s.expenses.filter { it.groupId == gid && it.currency == cur },
+                s.settlements.filter { it.groupId == gid && it.currency == cur },
+            )
             val net = BalanceCalculator.between(pairs, me, friendId)
-            if (net == 0L) null else gid to net
+            if (net == 0L) null else ScopeBalance(gid, cur, net)
         }
     }
 

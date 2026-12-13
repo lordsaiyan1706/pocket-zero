@@ -104,13 +104,13 @@ object Routes {
     const val FRIEND = "splits/friend/{id}"
     const val SPLIT_EXPENSE = "splits/expense/{id}"
     const val EDITOR = "splits/editor?id={id}&groupId={groupId}&friendId={friendId}&txId={txId}"
-    const val SETTLE = "splits/settle?groupId={groupId}&from={from}&to={to}&amount={amount}&txId={txId}"
+    const val SETTLE = "splits/settle?groupId={groupId}&from={from}&to={to}&amount={amount}&txId={txId}&currency={currency}"
     const val HISTORY = "splits/history?groupId={groupId}"
     const val SIMPLIFY = "splits/simplify/{groupId}"
     fun editor(id: String? = null, groupId: String? = null, friendId: String? = null, txId: String? = null) =
         "splits/editor?" + listOfNotNull(id?.let { "id=$it" }, groupId?.let { "groupId=$it" }, friendId?.let { "friendId=$it" }, txId?.let { "txId=$it" }).joinToString("&")
-    fun settle(groupId: String? = null, from: String? = null, to: String? = null, amount: Long? = null, txId: String? = null) =
-        "splits/settle?" + listOfNotNull(groupId?.let { "groupId=$it" }, from?.let { "from=$it" }, to?.let { "to=$it" }, amount?.let { "amount=$it" }, txId?.let { "txId=$it" }).joinToString("&")
+    fun settle(groupId: String? = null, from: String? = null, to: String? = null, amount: Long? = null, txId: String? = null, currency: String? = null) =
+        "splits/settle?" + listOfNotNull(groupId?.let { "groupId=$it" }, from?.let { "from=$it" }, to?.let { "to=$it" }, amount?.let { "amount=$it" }, txId?.let { "txId=$it" }, currency?.let { "currency=$it" }).joinToString("&")
     fun activity(kind: ActivityKind? = null) = if (kind == null) "activity" else "activity?kind=${kind.name}"
     fun tx(id: String) = "tx/$id"
     fun settings(d: SettingsDestination) = "settings/${d.name.lowercase()}"
@@ -146,7 +146,7 @@ fun MainNavigation() {
             override fun friend(id: String) = nav.navigate("splits/friend/$id")
             override fun addExpense(groupId: String?, friendId: String?, transactionId: String?) = nav.navigate(Routes.editor(groupId = groupId, friendId = friendId, txId = transactionId))
             override fun expense(id: String) = nav.navigate("splits/expense/$id")
-            override fun settle(groupId: String?, from: String?, to: String?, amount: Long?, transactionId: String?) = nav.navigate(Routes.settle(groupId, from, to, amount, transactionId))
+            override fun settle(groupId: String?, from: String?, to: String?, amount: Long?, transactionId: String?, currency: String?) = nav.navigate(Routes.settle(groupId, from, to, amount, transactionId, currency))
             override fun groupSettings(id: String) = nav.navigate("splits/group/$id/settings")
             override fun history(groupId: String?) = nav.navigate("splits/history" + (groupId?.let { "?groupId=$it" } ?: ""))
             override fun simplify(groupId: String) = nav.navigate("splits/simplify/$groupId")
@@ -235,9 +235,9 @@ fun MainNavigation() {
                 ExpenseEditorScreen(splitsVm, a.getString("id"), a.getString("groupId"), a.getString("friendId"), a.getString("txId"),
                     onDone = { message("Expense saved"); nav.popBackStack() }, onBack = { nav.popBackStack() })
             }
-            composable(Routes.SETTLE, arguments = listOf("groupId", "from", "to", "amount", "txId").map { navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null } }) { e ->
+            composable(Routes.SETTLE, arguments = listOf("groupId", "from", "to", "amount", "txId", "currency").map { navArgument(it) { type = NavType.StringType; nullable = true; defaultValue = null } }) { e ->
                 val a = e.arguments!!
-                SettleUpScreen(splitsVm, a.getString("groupId"), a.getString("from"), a.getString("to"), a.getString("amount")?.toLongOrNull(), a.getString("txId"),
+                SettleUpScreen(splitsVm, a.getString("groupId"), a.getString("from"), a.getString("to"), a.getString("amount")?.toLongOrNull(), a.getString("txId"), a.getString("currency"),
                     onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() })
             }
             composable(Routes.HISTORY, arguments = listOf(navArgument("groupId") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
