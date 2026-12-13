@@ -44,7 +44,7 @@ val DarkPz = PzColors(
     track = Color(0xFF1C1C1C),
     expense = Color(0xFFE5484D),
     income = Color(0xFF4CC38A),
-    accent = Color(0xFFD71921),
+    accent = Color(0xFFFF4B4B),
     isDark = true,
 )
 
@@ -59,7 +59,7 @@ val LightPz = PzColors(
     track = Color(0xFFE6E6E3),
     expense = Color(0xFFC6282E),
     income = Color(0xFF1F8A5B),
-    accent = Color(0xFFD71921),
+    accent = Color(0xFFFF4B4B),
     isDark = false,
 )
 

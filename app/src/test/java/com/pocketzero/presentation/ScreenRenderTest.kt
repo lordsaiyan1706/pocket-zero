@@ -26,7 +26,7 @@ import com.pocketzero.presentation.home.HomeContent
 import com.pocketzero.presentation.home.HomeUiState
 import com.pocketzero.presentation.insights.InsightsContent
 import com.pocketzero.presentation.insights.InsightsState
-import com.pocketzero.presentation.onboarding.IntroPager
+import com.pocketzero.presentation.onboarding.slides.OnboardingSlides
 import com.pocketzero.presentation.theme.PocketZeroTheme
 import com.pocketzero.presentation.theme.Pz
 import org.junit.Rule
@@ -152,5 +152,5 @@ class ScreenRenderTest {
         }
     }
 
-    @Test fun onboarding() = capture("onboarding") { IntroPager {} }
+    @Test fun onboarding() = capture("onboarding") { OnboardingSlides(onDone = {}) }
 }

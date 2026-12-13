@@ -51,7 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketzero.notification.NotificationAccess
 import com.pocketzero.presentation.components.AnimatedCheck
 import com.pocketzero.presentation.components.Chip
-import com.pocketzero.presentation.components.Wordmark
+import com.pocketzero.presentation.onboarding.slides.OnboardingSlides
 import com.pocketzero.presentation.components.ProgressLine
 import com.pocketzero.presentation.components.PrimaryButton
 import com.pocketzero.presentation.components.PulseDot
@@ -67,14 +67,6 @@ import com.pocketzero.presentation.theme.Spacing
 import com.pocketzero.utils.Formatters
 import kotlinx.coroutines.launch
 
-private data class Intro(val glyph: String, val line1: String, val line2: String, val body: String)
-
-private val INTROS = listOf(
-    Intro("01", "Your money.", "Automatically accounted for.", "Payments you make are recorded from the notifications your apps already send. No typing every coffee."),
-    Intro("02", "Every payment.", "Captured intelligently.", "UPI, cards, wallets and bank alerts are read on your phone, sorted into categories and kept in one quiet ledger."),
-    Intro("03", "No duplicates.", "Just your actual spending.", "When your UPI app, your bank and an SMS all report the same payment, you see it once."),
-)
-
 private enum class Step { ACCESS, SOURCES, CURRENCY, BALANCE, CONFIRM }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,7 +76,7 @@ fun OnboardingScreen(vm: OnboardingViewModel, automation: AutomationViewModel) {
     BackHandler(enabled = stage >= 0) { stage -= 1 }
     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         AnimatedContent(stage, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "onboarding") { s ->
-            if (s < 0) IntroPager(onDone = { stage = 0 })
+            if (s < 0) OnboardingSlides(onDone = { stage = 0 })
             else when (Step.entries[s]) {
                 Step.ACCESS -> AccessStep(automation, onNext = { stage = 1 })
                 Step.SOURCES -> SourcesStep(automation, onNext = { stage = 2 })
@@ -92,41 +84,6 @@ fun OnboardingScreen(vm: OnboardingViewModel, automation: AutomationViewModel) {
                 Step.BALANCE -> BalanceStep(vm, onNext = { stage = 4 })
                 Step.CONFIRM -> ConfirmStep(automation, onFinish = { on -> vm.finish(on) })
             }
-        }
-    }
-}
-
-@Composable
-internal fun IntroPager(onDone: () -> Unit) {
-    val pager = rememberPagerState { INTROS.size }
-    val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(Spacing.screen), verticalAlignment = Alignment.CenterVertically) {
-            Wordmark()
-            Spacer(Modifier.weight(1f))
-            Text("SKIP", style = Pz.type.label, color = Pz.colors.secondary, modifier = Modifier.clickable(onClick = onDone).padding(12.dp))
-        }
-        HorizontalPager(pager, Modifier.weight(1f)) { page ->
-            val intro = INTROS[page]
-            Column(Modifier.fillMaxSize().padding(horizontal = Spacing.screen), verticalArrangement = Arrangement.Center) {
-                Text(intro.glyph, style = Pz.type.label, color = Pz.colors.accent)
-                Spacer(Modifier.height(Spacing.lg))
-                Text(intro.line1, style = Pz.type.hero.copy(fontSize = 44.sp, lineHeight = 50.sp), color = Pz.colors.primary)
-                Text(intro.line2, style = Pz.type.hero.copy(fontSize = 44.sp, lineHeight = 50.sp), color = Pz.colors.secondary)
-                Spacer(Modifier.height(Spacing.lg))
-                Text(intro.body, style = Pz.type.body, color = Pz.colors.secondary)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(Spacing.screen), verticalAlignment = Alignment.CenterVertically) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                repeat(INTROS.size) { i ->
-                    PulseDot(if (i == pager.currentPage) Pz.colors.primary else Pz.colors.tertiary, size = 6.dp, pulsing = false)
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            PrimaryButton(if (pager.currentPage == INTROS.lastIndex) "Set up" else "Next", {
-                if (pager.currentPage == INTROS.lastIndex) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
-            })
         }
     }
 }

@@ -43,6 +43,9 @@ import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Apartment
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BeachAccess
 import androidx.compose.material.icons.outlined.CalendarToday
@@ -127,6 +130,9 @@ object AppIcons {
         "party" to Icons.Outlined.Celebration,
         "sports" to Icons.Outlined.SportsEsports,
         "calendar" to Icons.Outlined.CalendarToday,
+        "bank" to Icons.Outlined.AccountBalance,
+        "sms" to Icons.Outlined.Sms,
+        "wallet" to Icons.Outlined.AccountBalanceWallet,
         "arrow_right" to Icons.AutoMirrored.Outlined.ArrowForward,
     )
 
