@@ -117,7 +117,14 @@ class SettingsViewModel @Inject constructor(
         runCatching {
             val bytes = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read file") }
             backup.import(bytes, password?.toCharArray())
-        }.onSuccess { _message.value = "Restored ${it.transactions} transactions" }
+        }.onSuccess { r ->
+            val skipped = listOfNotNull(
+                r.skippedDuplicates.takeIf { it > 0 }?.let { "$it already here" },
+                r.skippedInvalid.takeIf { it > 0 }?.let { "$it unreadable" },
+            )
+            _message.value = (if (r.fromCsv) "Imported ${r.transactions} transactions" else "Restored ${r.transactions} transactions") +
+                if (skipped.isEmpty()) "" else " (skipped ${skipped.joinToString(", ")})"
+        }
             .onFailure { e ->
                 _message.value = when (e) {
                     is BackupCrypto.WrongPasswordException -> "Wrong password"

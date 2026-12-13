@@ -107,8 +107,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
 
             Group("Your data")
             SettingRow("Export backup", icon = "download", subtitle = "Optionally encrypted with a password", onClick = { dialog = "export" })
-            SettingRow("Export CSV", icon = "download", subtitle = "For spreadsheets. Not encrypted.", onClick = { exportCsv.launch("pocketzero-$stamp.csv") })
-            SettingRow("Import or restore", icon = "upload", onClick = { importLauncher.launch(arrayOf("*/*")) })
+            SettingRow("Export CSV", icon = "download", subtitle = "Transactions only, for spreadsheets. Not encrypted.", onClick = { exportCsv.launch("pocketzero-$stamp.csv") })
+            SettingRow("Import or restore", icon = "upload", subtitle = "A Pocket Zero backup or exported CSV", onClick = { importLauncher.launch(arrayOf("*/*")) })
             SettingRow("Delete all local data", icon = "trash", onClick = { dialog = "delete" })
 
             Group("Privacy")

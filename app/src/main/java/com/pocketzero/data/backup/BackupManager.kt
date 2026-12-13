@@ -96,7 +96,7 @@ data class BackupFile(
     companion object { const val FORMAT = "pocketzero-backup" }
 }
 
-data class ImportSummary(val transactions: Int, val rules: Int)
+data class ImportSummary(val transactions: Int, val rules: Int, val skippedDuplicates: Int = 0, val skippedInvalid: Int = 0, val fromCsv: Boolean = false)
 
 /**
  * Export/import of the ledger. Raw notification text is deliberately never exported.
@@ -154,6 +154,8 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
             requireNotNull(password) { "Password required" }
             BackupCrypto.decrypt(bytes, password)
         } else bytes
+        val text = plain.toString(Charsets.UTF_8)
+        if (CsvImporter.looksLikeCsv(text)) return importCsv(text)
         val file = try {
             json.decodeFromString(BackupFile.serializer(), plain.toString(Charsets.UTF_8))
         } catch (e: Exception) {
@@ -169,6 +171,31 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
             restoreSplits(file)
         }
         return ImportSummary(file.transactions.size, file.merchantRules.size)
+    }
+
+    /**
+     * CSV import: adds the rows as transactions. A row that matches a transaction already on this phone (same amount,
+     * type and merchant in the same minute) is skipped, so restoring onto a phone that still has the data is safe.
+     * CSV carries no splits, rules or review state; use the full backup for those.
+     */
+    private suspend fun importCsv(text: String, zone: ZoneId = ZoneId.systemDefault()): ImportSummary {
+        val parsed = try {
+            CsvImporter.parse(text, db.categoryDao().all(), zone, System.currentTimeMillis())
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException(e.message ?: "This CSV can't be read.")
+        }
+        var duplicates = 0
+        val toInsert = mutableListOf<TransactionEntity>()
+        db.withTransaction {
+            parsed.rows.forEach { row ->
+                val minute = row.transactionTime / 60_000
+                val sameMinute = db.transactionDao().findByAmountBetween(row.amountMinor, row.currency, minute * 60_000, minute * 60_000 + 59_999)
+                val dup = sameMinute.any { it.id == row.id || (it.transactionType == row.transactionType && it.merchant.orEmpty().equals(row.merchant.orEmpty(), true)) }
+                if (dup) duplicates++ else toInsert += row
+            }
+            db.transactionDao().upsertAll(toInsert)
+        }
+        return ImportSummary(toInsert.size, 0, duplicates, parsed.invalidRows, fromCsv = true)
     }
 
     private suspend fun restoreSplits(file: BackupFile) {
