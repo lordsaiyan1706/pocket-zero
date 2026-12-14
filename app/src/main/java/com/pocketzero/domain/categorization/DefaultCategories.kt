@@ -21,6 +21,8 @@ object CategoryIds {
     const val INCOME = "income"
     const val CASH = "cash"
     const val OTHERS = "others"
+    /** Credit card bill payments, when the user counts card bills as spending. */
+    const val CARD_BILL = "card_bill"
 }
 
 object DefaultCategories {
@@ -42,6 +44,7 @@ object DefaultCategories {
         Category(CategoryIds.TRANSFERS, "Transfers", "swap", CategoryType.NEUTRAL, true, 14),
         Category(CategoryIds.INCOME, "Income", "arrow_in", CategoryType.INCOME, true, 15),
         Category(CategoryIds.OTHERS, "Others", "dot", CategoryType.EXPENSE, true, 16),
+        Category(CategoryIds.CARD_BILL, "Credit card bill", "card", CategoryType.EXPENSE, true, 17),
     )
 }
 

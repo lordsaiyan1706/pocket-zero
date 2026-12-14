@@ -198,10 +198,27 @@ private fun BudgetBar(fraction: Float, evenPace: Float?, over: Boolean) {
 // ---------------------------------------------------------------------------------------------------------------
 
 @Composable
-internal fun SmartInsights(s: InsightsState, onOpenTransaction: (String) -> Unit) {
+internal fun SmartInsights(s: InsightsState, onOpenTransaction: (String) -> Unit, onCountCardBills: (Boolean) -> Unit = {}) {
     val c = Pz.colors
     val anomalies = s.anomalies?.anomalies.orEmpty()
     InsightsPanel("Smart insights") {
+        // Card bills excluded while no card purchases are captured: that spending is missing. Shown first.
+        s.cardBills?.takeIf { it.likelyMissing }?.let { cb ->
+            Column(Modifier.fillMaxWidth().padding(bottom = Spacing.sm)) {
+                Text("CARD SPENDING MISSING", style = Pz.type.label, color = c.accent)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${Formatters.money(cb.billsMinor, s.currency, decimals = false)} paid to credit card bills isn't counted, and no card purchases were recorded in the last 60 days.",
+                    style = Pz.type.body, color = c.primary,
+                )
+                Text(
+                    "Bills are left out because card purchases are normally counted one by one. If your card alerts aren't captured, count the bills instead.",
+                    style = Pz.type.bodySmall, color = c.secondary,
+                )
+                Spacer(Modifier.height(Spacing.sm))
+                com.pocketzero.presentation.components.SecondaryButton("Count card bills as spending", { onCountCardBills(true) }, Modifier.fillMaxWidth())
+            }
+        }
         if (s.observations.isNotEmpty()) {
             s.observations.forEach { o ->
                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
@@ -250,7 +267,13 @@ internal fun SmartInsights(s: InsightsState, onOpenTransaction: (String) -> Unit
                 Text("A comparison with your own history, not a guarantee.", style = Pz.type.bodySmall, color = c.tertiary)
             }
         }
-        val nothing = s.observations.isEmpty() && anomalies.isEmpty() && s.categoryChanges.isEmpty()
+        s.cardBills?.takeIf { it.countedAsSpending }?.let { cb ->
+            Finding("CARD BILLS") {
+                Text("${Formatters.money(cb.billsMinor, s.currency, decimals = false)} in credit card bills is counted as spending.", style = Pz.type.body, color = c.primary)
+                Text("Card purchases aren't counted separately while this is on (Settings → Processing).", style = Pz.type.bodySmall, color = c.secondary)
+            }
+        }
+        val nothing = s.observations.isEmpty() && anomalies.isEmpty() && s.categoryChanges.isEmpty() && s.cardBills?.likelyMissing != true
         val note = when {
             s.anomalies?.enoughHistory == false -> "Checks for unusual payments start once about a month of spending is recorded."
             nothing -> "Nothing unusual this month."

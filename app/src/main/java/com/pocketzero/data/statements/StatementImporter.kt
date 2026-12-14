@@ -55,6 +55,7 @@ class StatementImporter @Inject constructor(
     data class Preview(val candidates: List<Candidate>, val skipped: Int)
 
     private val classifier = TransactionClassifier()
+    private val cardBill = Regex("""(?i)\bcredit\s*card\b|\bcc\s*(?:payment|pmt|bill)\b|\bcard\s*(?:bill|dues)\b|\bpayment\s+on\s+cred\b""")
     private val dao get() = db.transactionDao()
 
     suspend fun preview(table: StatementTable, map: ColumnMap, zone: ZoneId = ZoneId.systemDefault(), now: Long = System.currentTimeMillis()): Preview {
@@ -72,8 +73,12 @@ class StatementImporter @Inject constructor(
                 amountMinor = row.amountMinor, currency = s.currency, direction = direction, merchant = details.merchant,
                 counterpartyVpa = details.vpa, reference = reference, paymentMethod = details.method, parserId = "statement", layer = ParserLayer.GENERIC,
             )
-            val type = classifier.classify(parsedTx, row.narration, engine.selfIdentity).takeIf { it != TransactionType.UNKNOWN }
+            val classified = classifier.classify(parsedTx, row.narration, engine.selfIdentity).takeIf { it != TransactionType.UNKNOWN }
                 ?: if (direction == Direction.CREDIT) TransactionType.INCOME else TransactionType.EXPENSE
+            // Statement narrations name card bills tersely ("BILLPAY … CREDIT CARD", "CC PAYMENT").
+            val type = if (direction == Direction.DEBIT && classified == TransactionType.EXPENSE && cardBill.containsMatchIn(row.narration)) {
+                TransactionType.CREDIT_CARD_PAYMENT
+            } else classified
             val category = when {
                 type == TransactionType.TRANSFER || type == TransactionType.CREDIT_CARD_PAYMENT -> CategoryIds.TRANSFERS
                 type == TransactionType.CASH_WITHDRAWAL -> CategoryIds.CASH

@@ -66,6 +66,7 @@ fun InsightsScreen(
             dismissRecurring = { viewModel.dismissRecurring(it) }, restoreRecurring = viewModel::restoreDismissedRecurring,
             setEssential = { viewModel.setEssentialCategories(it) }, setSavings = { viewModel.setSavingsBalance(it) },
             setShowPersonality = { viewModel.setShowPersonality(it) },
+            setCountCardBills = { viewModel.setCountCardBills(it) },
         )
     }
     InsightsContent(s, viewModel::previousMonth, viewModel::nextMonth, actions)
@@ -110,7 +111,7 @@ fun InsightsContent(
             // 1. Monthly overview: income, savings, pace, month-end estimate and budget.
             item { OverviewDetails(s) }
             // 2. Smart insights: observations, unusual payments, category changes, potential savings.
-            item { SmartInsights(s, actions.openTransaction) }
+            item { SmartInsights(s, actions.openTransaction, actions.setCountCardBills) }
             // 3. Six-month trend and daily spending.
             item { Section("Six-month trend") { TrendChart(s.trend, s.currency) } }
             // 3b. Daily spending this month.

@@ -99,6 +99,20 @@ class StatementImportTest {
         assertThat(importer.import(again.candidates.map { it.transaction }.drop(1))).isEqualTo(0)
     }
 
+    @Test fun `card bill payments in a statement are recognised`() = runTest {
+        val text = """
+            |Date,Narration,Chq./Ref.No.,Value Dt,Withdrawal Amt.,Deposit Amt.,Closing Balance
+            |30/11/26,UPI-CRED CLUB-*****CLUB@AXISB-UTIB0000114-670030340260-PAYMENT ON CRED,0000670030340260,30/11/26,97155.00,,112314.58
+            |01/12/26,IB BILLPAY DR-HDFCYB-552260XXXXXX1234,0000000000000001,01/12/26,4500.00,,107814.58
+            |02/12/26,UPI-ZOMATO LTD-ZOMATO.RZP@HDFCBANK-HDFC0MERUPI-670012345678-ORDER,0000670012345678,02/12/26,450.00,,107364.58
+        """.trimMargin()
+        val table = StatementFileReader.read(text.toByteArray())
+        val preview = importer.preview(table, StatementLayout.detect(table)!!, zone)
+        assertThat(preview.candidates[0].transaction.type).isEqualTo(TransactionType.CREDIT_CARD_PAYMENT)
+        assertThat(preview.candidates[0].transaction.merchant).isEqualTo("Cred Club")
+        assertThat(preview.candidates[2].transaction.type).isEqualTo(TransactionType.EXPENSE)
+    }
+
     @Test fun `a matching bank reference links a capture up to three days apart`() = runTest {
         db.transactionDao().insert(captured("sms-1", 180_00, "Blue Tokai", at(1, 9), "509412345678").toEntity())
         val table = StatementFileReader.read(hdfc.toByteArray())

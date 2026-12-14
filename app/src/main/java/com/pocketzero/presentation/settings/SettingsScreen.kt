@@ -101,6 +101,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
                 SettingRow("Automatic approval", value = approvalLabel(s.approvalMode), onClick = { dialog = "approval" })
                 SettingRow("Duplicate time window", value = "${s.duplicateWindowMinutes} min", onClick = { dialog = "window" })
                 ToggleRow("Count cash withdrawals as spending", s.countCashAsSpending, viewModel::setCountCash)
+                ToggleRow(
+                    "Count credit card bills as spending", s.countCardBills, viewModel::setCountCardBills,
+                    subtitle = "Turn on if your card purchases aren't captured. Card purchases are then not counted separately, so nothing counts twice.",
+                )
                 SettingRow("Your accounts and learned rules", subtitle = "Recognise self-transfers; manage category rules", onClick = { onNavigate(SettingsDestination.IDENTITY) })
             }
             SettingsPanel("Money") {

@@ -130,7 +130,7 @@ class HomeViewModel @Inject constructor(
         // Split payments count only your share; settlement payments aren't spending (see PersonalAccounting).
         val effective = com.pocketzero.domain.splits.PersonalAccounting.effectiveTransactions(txs, shared.expenses, shared.settlements, shared.me?.id)
         val today = LocalDate.now(zone)
-        val rules = SpendingRules(s.currency, s.countCashAsSpending)
+        val rules = SpendingRules(s.currency, s.countCashAsSpending, s.countCardBills)
         val calendar = com.pocketzero.domain.insights.Cycles.calendar(s.cycleMode, s.cycleStartDay, s.salarySource, txs, today, zone)
         val cycle = calendar.cycleOf(today)
         HomeUiState(

@@ -42,6 +42,7 @@ class SettingsViewModel @Inject constructor(
         .map { com.pocketzero.domain.insights.Cycles.incomeSources(it, java.time.ZoneId.systemDefault()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    fun setCountCardBills(v: Boolean) = launch { repo.setCountCardBills(v) }
     fun setCycle(mode: com.pocketzero.domain.insights.CycleMode, day: Int, salarySource: String? = null) = launch { repo.setCycle(mode, day, salarySource) }
     val settings: StateFlow<AppSettings> = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     val rules: StateFlow<List<MerchantRule>> = categoryRepo.userRules.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

@@ -168,6 +168,11 @@ class InsightsRenderTest {
         }
     }
 
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun cardWarning() {
+        val s = state().copy(cardBills = com.pocketzero.domain.insights.CardBills(97_155_00, 1, 0, false), observations = emptyList())
+        capture("insights_card_warning") { Column { SmartInsights(s, {}) } }
+    }
+
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun merchant() {
         val s = state()
         val today = LocalDate.of(2026, 12, 18)
@@ -182,6 +187,6 @@ class InsightsRenderTest {
 
     @Test @Config(qualifiers = "w411dp-h2600dp-xhdpi") fun sections() {
         val s = state()
-        capture("insights_sections") { Column { OverviewDetails(s); SmartInsights(s) {}; BehaviourSection(s, {}, initiallyOpen = true) } }
+        capture("insights_sections") { Column { OverviewDetails(s); SmartInsights(s, {}); BehaviourSection(s, {}, initiallyOpen = true) } }
     }
 }

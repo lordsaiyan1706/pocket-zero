@@ -14,6 +14,20 @@ All figures are calculated on the phone from stored transactions (`domain/insigh
 - **History months:** up to three full months before the month shown, used only if the ledger covers the whole month
   (first transaction on or before its 3rd). A partial first month would understate the baseline.
 
+## Credit card bills
+
+By default a card bill payment (including CRED) isn't spending: card purchases are counted one by one when made,
+and counting the bill too would count the same money twice. Bills appear in Activity but not in totals.
+
+If card purchase alerts aren't captured, that spending is missing. Insights flags this when card bills were paid in
+the cycle but no card purchases were recorded in the last 60 days. Settings → Processing → **Count credit card bills
+as spending** (or the button on that warning) then counts each bill as spending under "Credit card bill", and leaves
+card purchases and card refunds out so nothing is counted twice. A bill is never flagged as an unusual payment, and
+it's unclassified for essential vs discretionary.
+
+Statement import recognises bill payments from the CRED merchant and from narrations such as "credit card",
+"CC payment", "card bill" or "payment on CRED".
+
 ## Spending cycle ("Month starts")
 
 Settings → Money → **Month starts** decides what "month" means for Home, the budget and every Insights figure

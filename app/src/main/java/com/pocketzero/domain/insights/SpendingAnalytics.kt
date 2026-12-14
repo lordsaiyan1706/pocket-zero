@@ -104,6 +104,21 @@ data class CategoryChange(
     val excessMinor: Long get() = (currentMinor - baselineMinor).coerceAtLeast(0)
 }
 
+/**
+ * Credit card bills paid in a cycle, and whether card purchases are being captured. Without captured purchases and
+ * with bills not counted, card spending is missing from the totals.
+ */
+data class CardBills(
+    val billsMinor: Long,
+    val billCount: Int,
+    /** Card purchases (credit card expenses) recorded in the 60 days up to the cycle's end or today. */
+    val recentCardPurchases: Int,
+    val countedAsSpending: Boolean,
+) {
+    /** Bills are excluded and no purchases are captured: the money is likely missing from spending. */
+    val likelyMissing: Boolean get() = !countedAsSpending && recentCardPurchases == 0
+}
+
 data class SmallPurchases(val thresholdMinor: Long, val count: Int, val totalMinor: Long, val sharePercent: Int)
 
 /** Spending transactions with fromMinor ≤ amount < toMinor (no upper bound when toMinor is null). */
@@ -143,13 +158,9 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
 
     private fun date(t: Transaction): LocalDate = Instant.ofEpochMilli(t.occurredAt).atZone(zone).toLocalDate()
 
-    fun isSpending(t: Transaction, rules: SpendingRules): Boolean =
-        t.reviewStatus.countsInTotals && t.currency == rules.primaryCurrency &&
-            (t.type == TransactionType.EXPENSE || (t.type == TransactionType.CASH_WITHDRAWAL && rules.countCashAsSpending))
+    fun isSpending(t: Transaction, rules: SpendingRules): Boolean = rules.isSpending(t)
 
-    private fun isRefund(t: Transaction, rules: SpendingRules): Boolean =
-        t.reviewStatus.countsInTotals && t.currency == rules.primaryCurrency &&
-            (t.type == TransactionType.REFUND || t.type == TransactionType.REVERSAL)
+    private fun isRefund(t: Transaction, rules: SpendingRules): Boolean = rules.isRefund(t)
 
     /** Net spend (spending − refunds, floored at zero) between two dates inclusive. */
     private fun netSpent(txs: List<Transaction>, from: LocalDate, to: LocalDate, rules: SpendingRules): Long {
@@ -324,7 +335,10 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
         val typical = exp(medLog).roundToLong()
         val byMerchant = history.filter { it.merchantKey != null }.groupBy { it.merchantKey!! }
 
-        val found = txs.filter { isSpending(it, rules) && date(it) in cycle && it.amountMinor >= 1_000_00 && it.merchantKey !in recurringKeys }
+        // Card bill payments (when counted) are lump sums of earlier purchases, never "unusual" purchases themselves.
+        val found = txs.filter {
+            isSpending(it, rules) && it.type != TransactionType.CREDIT_CARD_PAYMENT && date(it) in cycle && it.amountMinor >= 1_000_00 && it.merchantKey !in recurringKeys
+        }
             .mapNotNull { t ->
                 val own = t.merchantKey?.let { byMerchant[it] }
                 if (own != null && own.size >= 3) {
@@ -366,7 +380,7 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
                 val d = date(t)
                 if (d < c.start || d > to) continue
                 when {
-                    isSpending(t, rules) -> out.merge(t.categoryId, t.amountMinor, Long::plus)
+                    isSpending(t, rules) -> out.merge(rules.categoryOf(t), t.amountMinor, Long::plus)
                     isRefund(t, rules) -> out.merge(t.categoryId, -t.amountMinor, Long::plus)
                 }
             }
@@ -381,6 +395,20 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
             val pct = (((amount.toDouble() / avg) - 1) * 100).roundToInt()
             if (pct >= 30 && amount - avg >= 1_000_00) CategoryChange(cat, amount, avg, pct, history.size) else null
         }.sortedByDescending { it.excessMinor }
+    }
+
+    /** Card bills paid in [cycle]; null when there were none. */
+    fun cardBills(txs: List<Transaction>, cycle: Cycle, today: LocalDate, rules: SpendingRules): CardBills? {
+        val bills = txs.filter {
+            it.type == TransactionType.CREDIT_CARD_PAYMENT && it.reviewStatus.countsInTotals && it.currency == rules.primaryCurrency && date(it) in cycle
+        }
+        if (bills.isEmpty()) return null
+        val end = minOf(cycle.endInclusive, today)
+        val purchases = txs.count {
+            it.type == TransactionType.EXPENSE && it.paymentMethod == com.pocketzero.domain.models.PaymentMethod.CREDIT_CARD &&
+                it.reviewStatus.countsInTotals && date(it) in end.minusDays(59)..end
+        }
+        return CardBills(bills.sumOf { it.amountMinor }, bills.size, purchases, rules.countCardBills)
     }
 
     // ---------------------------------------------------------------------------------------------------------------

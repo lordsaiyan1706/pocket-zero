@@ -49,6 +49,8 @@ data class AppSettings(
     val rawTextRetentionDays: Int = 30,
     val biometricLock: Boolean = false,
     val countCashAsSpending: Boolean = true,
+    /** Count credit card bill payments as spending (card purchases are then left out). */
+    val countCardBills: Boolean = false,
     val selfNames: Set<String> = emptySet(),
     val selfVpas: Set<String> = emptySet(),
     val selfAccounts: Set<String> = emptySet(),
@@ -113,6 +115,7 @@ class SettingsRepository @Inject constructor(
         val essential = stringSetPreferencesKey("essential_categories")
         val savingsBalance = longPreferencesKey("savings_balance_minor")
         val showPersonality = booleanPreferencesKey("show_personality")
+        val countCardBills = booleanPreferencesKey("count_card_bills")
         val detectorVersion = intPreferencesKey("detector_rules_version")
         val bootSeen = booleanPreferencesKey("boot_animation_seen")
     }
@@ -150,6 +153,7 @@ class SettingsRepository @Inject constructor(
                 essentialCategories = p[Keys.essential],
                 savingsBalanceMinor = p[Keys.savingsBalance],
                 showPersonality = p[Keys.showPersonality] ?: d.showPersonality,
+                countCardBills = p[Keys.countCardBills] ?: d.countCardBills,
                 bootAnimationSeen = p[Keys.bootSeen] ?: d.bootAnimationSeen,
             )
         }
@@ -208,6 +212,7 @@ class SettingsRepository @Inject constructor(
     suspend fun dismissRecurring(key: String) = edit { it[Keys.dismissedRecurring] = (it[Keys.dismissedRecurring] ?: emptySet()) + key }
     suspend fun restoreDismissedRecurring() = edit { it.remove(Keys.dismissedRecurring) }
     suspend fun setEssentialCategories(ids: Set<String>) = edit { it[Keys.essential] = ids }
+    suspend fun setCountCardBills(v: Boolean) = edit { it[Keys.countCardBills] = v }
     suspend fun setShowPersonality(v: Boolean) = edit { it[Keys.showPersonality] = v }
     suspend fun setSavingsBalance(minor: Long?) = edit { if (minor == null || minor < 0) it.remove(Keys.savingsBalance) else it[Keys.savingsBalance] = minor }
     suspend fun setBootAnimationSeen() = edit { it[Keys.bootSeen] = true }

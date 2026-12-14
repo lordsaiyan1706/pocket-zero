@@ -64,6 +64,8 @@ data class InsightsState(
     val showPersonality: Boolean = true,
     /** The period shown: a calendar month by default, or the user's cycle (e.g. 28 Nov – 27 Dec). */
     val cycle: com.pocketzero.domain.insights.Cycle = com.pocketzero.domain.insights.Cycle.of(month),
+    /** Credit card bills paid this cycle and whether card purchases are captured; null without bills. */
+    val cardBills: com.pocketzero.domain.insights.CardBills? = null,
 )
 
 @HiltViewModel
@@ -102,6 +104,7 @@ class InsightsViewModel @Inject constructor(
         if (item.confirmed) item.pattern.transactionIds.forEach { transactions.setRecurring(it, false) }
     }
 
+    fun setCountCardBills(v: Boolean) = viewModelScope.launch { settings.setCountCardBills(v) }
     fun setShowPersonality(v: Boolean) = viewModelScope.launch { settings.setShowPersonality(v) }
     fun restoreDismissedRecurring() = viewModelScope.launch { settings.restoreDismissedRecurring() }
     fun setEssentialCategories(ids: Set<String>) = viewModelScope.launch { settings.setEssentialCategories(ids) }
@@ -114,7 +117,7 @@ class InsightsViewModel @Inject constructor(
     val state: StateFlow<InsightsState> = combine(history, selected, settings.settings, categories.categories, splitsSnapshot) { realTxs, anchor, s, cats, shared ->
         val txs = com.pocketzero.domain.splits.PersonalAccounting.effectiveTransactions(realTxs, shared.expenses, shared.settlements, shared.me?.id)
         val today = LocalDate.now(zone)
-        val rules = SpendingRules(s.currency, s.countCashAsSpending)
+        val rules = SpendingRules(s.currency, s.countCashAsSpending, s.countCardBills)
         val calendar = com.pocketzero.domain.insights.Cycles.calendar(s.cycleMode, s.cycleStartDay, s.salarySource, realTxs, today, zone)
         val cycle = calendar.cycleOf(minOf(anchor, today))
         val month = cycle.labelMonth
@@ -176,6 +179,7 @@ class InsightsViewModel @Inject constructor(
             personality = if (s.showPersonality) personalityClassifier.classify(txs, today, rules, recurring) else null,
             showPersonality = s.showPersonality,
             cycle = cycle,
+            cardBills = analytics.cardBills(realTxs, cycle, today, rules),
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }

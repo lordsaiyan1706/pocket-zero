@@ -127,7 +127,7 @@ object EssentialCategories {
         CategoryIds.RENT, CategoryIds.BILLS, CategoryIds.GROCERIES, CategoryIds.HEALTHCARE, CategoryIds.EDUCATION,
         CategoryIds.TRANSPORT, CategoryIds.FUEL,
     )
-    val UNCLASSIFIED: Set<String> = setOf(CategoryIds.CASH, CategoryIds.OTHERS, CategoryIds.TRANSFERS, CategoryIds.INCOME)
+    val UNCLASSIFIED: Set<String> = setOf(CategoryIds.CASH, CategoryIds.OTHERS, CategoryIds.TRANSFERS, CategoryIds.INCOME, CategoryIds.CARD_BILL)
 }
 
 class Intelligence(private val zone: ZoneId = ZoneId.systemDefault()) {
@@ -281,7 +281,7 @@ class Intelligence(private val zone: ZoneId = ZoneId.systemDefault()) {
         val fixed = spend.filter { it.id in fixedIds }.sumOf { it.amountMinor }
         val variable = spend.sumOf { it.amountMinor } - fixed
         var ess = 0L; var disc = 0L; var other = 0L
-        for (t in spend) when (t.categoryId) {
+        for (t in spend) when (rules.categoryOf(t)) {
             in EssentialCategories.UNCLASSIFIED -> other += t.amountMinor
             in essential -> ess += t.amountMinor
             else -> disc += t.amountMinor

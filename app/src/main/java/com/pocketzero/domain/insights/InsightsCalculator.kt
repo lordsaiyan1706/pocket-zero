@@ -1,6 +1,7 @@
 package com.pocketzero.domain.insights
 
 import com.pocketzero.domain.categorization.CategoryIds
+import com.pocketzero.domain.models.PaymentMethod
 import com.pocketzero.domain.models.Transaction
 import com.pocketzero.domain.models.TransactionType
 import com.pocketzero.domain.recurring.RecurringPattern
@@ -14,7 +15,28 @@ import kotlin.math.roundToInt
 data class SpendingRules(
     val primaryCurrency: String = "INR",
     val countCashAsSpending: Boolean = true,
-)
+    /**
+     * Count credit card bill payments as spending (for users whose card purchases aren't captured). Card purchases
+     * and card refunds are then left out, so the same money is never counted twice.
+     */
+    val countCardBills: Boolean = false,
+) {
+    private fun cardSide(t: Transaction) = t.paymentMethod == PaymentMethod.CREDIT_CARD
+
+    /** A spending transaction (before refunds), in the primary currency and confirmed. */
+    fun isSpending(t: Transaction): Boolean = t.reviewStatus.countsInTotals && t.currency == primaryCurrency && when (t.type) {
+        TransactionType.EXPENSE -> !(countCardBills && cardSide(t))
+        TransactionType.CASH_WITHDRAWAL -> countCashAsSpending
+        TransactionType.CREDIT_CARD_PAYMENT -> countCardBills
+        else -> false
+    }
+
+    fun isRefund(t: Transaction): Boolean = t.reviewStatus.countsInTotals && t.currency == primaryCurrency &&
+        (t.type == TransactionType.REFUND || t.type == TransactionType.REVERSAL) && !(countCardBills && cardSide(t))
+
+    /** Category for breakdowns: card bill payments get their own. */
+    fun categoryOf(t: Transaction): String = if (t.type == TransactionType.CREDIT_CARD_PAYMENT) CategoryIds.CARD_BILL else t.categoryId
+}
 
 data class CategoryAmount(val categoryId: String, val amountMinor: Long, val share: Float)
 data class MerchantAmount(val name: String, val key: String, val amountMinor: Long, val count: Int)
@@ -66,11 +88,10 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         val byDay = HashMap<LocalDate, Long>()
 
         for (t in counted) {
-            val isSpend = t.type == TransactionType.EXPENSE || (t.type == TransactionType.CASH_WITHDRAWAL && rules.countCashAsSpending)
             when {
-                isSpend -> {
+                rules.isSpending(t) -> {
                     gross += t.amountMinor
-                    byCategory.merge(t.categoryId, t.amountMinor, Long::plus)
+                    byCategory.merge(rules.categoryOf(t), t.amountMinor, Long::plus)
                     byDay.merge(dateOf(t), t.amountMinor, Long::plus)
                     val key = t.merchantKey ?: t.merchant?.lowercase()
                     if (key != null) {
@@ -78,7 +99,7 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
                         byMerchant[key] = Triple(t.merchant ?: key, (prev?.second ?: 0L) + t.amountMinor, (prev?.third ?: 0) + 1)
                     }
                 }
-                t.type == TransactionType.REFUND || t.type == TransactionType.REVERSAL -> {
+                rules.isRefund(t) -> {
                     refunds += t.amountMinor
                     if (t.categoryId != CategoryIds.INCOME && t.categoryId != CategoryIds.TRANSFERS) {
                         byCategory.merge(t.categoryId, -t.amountMinor, Long::plus)
