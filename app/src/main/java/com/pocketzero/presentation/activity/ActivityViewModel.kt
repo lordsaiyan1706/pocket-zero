@@ -93,23 +93,27 @@ class ActivityViewModel @Inject constructor(
 
     private var initialFilterApplied = false
 
-    /** Opens filtered to one category and month (from Insights). Applied once, so the user's later changes stick. */
-    fun setInitialFilter(categoryId: String?, month: YearMonth?) {
-        if (initialFilterApplied || (categoryId == null && month == null)) return
+    /**
+     * Opens filtered to one category and period (from Insights; dates inclusive). Applied once, so the user's later
+     * changes stick. A calendar month matching "This month" or "Last month" selects that preset.
+     */
+    fun setInitialFilter(categoryId: String?, from: LocalDate?, to: LocalDate?) {
+        if (initialFilterApplied || (categoryId == null && from == null)) return
         initialFilterApplied = true
         _controls.update {
             val current = YearMonth.now(zone)
+            val month = if (from != null && to != null && from.dayOfMonth == 1 && to == YearMonth.from(from).atEndOfMonth()) YearMonth.from(from) else null
             it.copy(
-                datePreset = when (month) {
-                    null -> it.datePreset
-                    current -> DatePreset.THIS_MONTH
-                    current.minusMonths(1) -> DatePreset.LAST_MONTH
+                datePreset = when {
+                    from == null -> it.datePreset
+                    month == current -> DatePreset.THIS_MONTH
+                    month == current.minusMonths(1) -> DatePreset.LAST_MONTH
                     else -> null
                 },
                 filter = it.filter.copy(
                     categoryIds = categoryId?.let { c -> setOf(c) } ?: it.filter.categoryIds,
-                    from = month?.atDay(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: it.filter.from,
-                    to = month?.plusMonths(1)?.atDay(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()?.minus(1) ?: it.filter.to,
+                    from = from?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: it.filter.from,
+                    to = to?.plusDays(1)?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()?.minus(1) ?: it.filter.to,
                 ),
             )
         }

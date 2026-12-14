@@ -43,7 +43,7 @@ class RecapTest {
         val previous = if (current) calc.previousMonthToDate(txs, today, rules) else calc.month(txs, month.minusMonths(1), today, rules)
         val recurring = detector.detect(txs)
         return RecapInputs(
-            month, today, "INR", summary, previous, analytics.historyMonths(txs, month, 1).isNotEmpty(),
+            com.pocketzero.domain.insights.Cycle.of(month), today, "INR", summary, previous, analytics.historyMonths(txs, month, 1).isNotEmpty(),
             analytics.categoryChanges(txs, month, today, rules), analytics.anomalies(txs, month, rules, recurring).anomalies,
             intel.merchants(txs, month, today, rules), analytics.behaviour(txs, month, today, rules, 200_00),
             intel.recurring(recurring, txs, today, emptySet()), names,

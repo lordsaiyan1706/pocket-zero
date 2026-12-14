@@ -54,6 +54,8 @@ data class HomeUiState(
     val categories: Map<String, Category> = emptyMap(),
     val pendingReview: Int = 0,
     val automation: AutomationUi = AutomationUi(),
+    /** The current spending cycle (calendar month unless the user chose another start). */
+    val cycle: com.pocketzero.domain.insights.Cycle = com.pocketzero.domain.insights.Cycle.of(YearMonth.from(today)),
 ) {
     /** Percentage change vs the same days of last month; null when there is nothing to compare. */
     val changePercent: Int?
@@ -90,7 +92,8 @@ class HomeViewModel @Inject constructor(
 
     private val window = refresh.flatMapLatest {
         val today = LocalDate.now(zone)
-        val start = YearMonth.from(today).minusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        // Three months back: enough for the current and previous cycle whatever day they start, and recent salaries.
+        val start = YearMonth.from(today).minusMonths(3).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
         transactions.observeSince(start)
     }
 
@@ -128,12 +131,15 @@ class HomeViewModel @Inject constructor(
         val effective = com.pocketzero.domain.splits.PersonalAccounting.effectiveTransactions(txs, shared.expenses, shared.settlements, shared.me?.id)
         val today = LocalDate.now(zone)
         val rules = SpendingRules(s.currency, s.countCashAsSpending)
+        val calendar = com.pocketzero.domain.insights.Cycles.calendar(s.cycleMode, s.cycleStartDay, s.salarySource, txs, today, zone)
+        val cycle = calendar.cycleOf(today)
         HomeUiState(
             loading = false,
             today = today,
             currency = s.currency,
-            month = insights.month(effective, YearMonth.from(today), today, rules),
-            previousToDate = insights.previousMonthToDate(effective, today, rules),
+            month = insights.cycle(effective, cycle, today, rules),
+            previousToDate = insights.previousCycleComparable(effective, cycle, calendar, today, rules),
+            cycle = cycle,
             budgetMinor = s.monthlyBudgetMinor,
             estimatedBalanceMinor = bal,
             recent = txs.take(8),

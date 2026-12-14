@@ -38,6 +38,7 @@ import com.pocketzero.presentation.components.ToggleRow
 import com.pocketzero.presentation.theme.Pz
 import com.pocketzero.presentation.theme.Spacing
 import com.pocketzero.utils.Formatters
+import com.pocketzero.domain.insights.CycleMode
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -53,6 +54,7 @@ fun approvalLabel(m: ApprovalMode) = when (m) {
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestination) -> Unit, onDataDeleted: () -> Unit, onMessage: (String) -> Unit) {
     val s by viewModel.settings.collectAsStateWithLifecycle()
+    val incomeSources by viewModel.incomeSources.collectAsStateWithLifecycle()
     val access by viewModel.access.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -103,6 +105,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
             }
             SettingsPanel("Money") {
                 SettingRow("Currency", value = s.currency, onClick = { dialog = "currency" })
+                SettingRow("Month starts", value = cycleLabel(s, incomeSources), onClick = { dialog = "cycle" })
                 SettingRow("Monthly budget", value = s.monthlyBudgetMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "budget" })
                 SettingRow("Starting balance", value = s.startingBalanceMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "balance" })
             }
@@ -150,6 +153,40 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
         )
         "currency" -> ChoiceDialog("Currency", Formatters.supportedCurrencies.map { it to it }, s.currency, viewModel::setCurrency, { dialog = null },
             footer = "Totals include only this currency. Other currencies stay in your history.")
+        "cycle" -> ChoiceDialog(
+            "Month starts",
+            listOf(CycleMode.CALENDAR to "On the 1st", CycleMode.FIXED_DAY to "On a day I choose", CycleMode.SALARY to "When my salary arrives"),
+            s.cycleMode,
+            { mode ->
+                when (mode) {
+                    CycleMode.CALENDAR -> viewModel.setCycle(CycleMode.CALENDAR, 1)
+                    CycleMode.FIXED_DAY -> dialog = "cycleDay"
+                    CycleMode.SALARY -> dialog = "salary"
+                }
+            },
+            { if (dialog == "cycle") dialog = null },
+            footer = "Home, your budget and Insights use this \"month\". For example, starting on the 28th gives 28 Nov – 27 Dec.",
+        )
+        "cycleDay" -> ChoiceDialog(
+            "Start on day", (1..31).map { it to it.toString() }, if (s.cycleMode == CycleMode.FIXED_DAY) s.cycleStartDay else 1,
+            { viewModel.setCycle(CycleMode.FIXED_DAY, it) }, { dialog = null },
+            footer = "29, 30 and 31 start on the last day in shorter months.",
+        )
+        "salary" -> if (incomeSources.isEmpty()) {
+            PzDialog("When my salary arrives", { dialog = null }) {
+                Text(
+                    "No income recorded yet. Once your salary credit is captured (or added by hand), choose it here. Until then, use a fixed day.",
+                    style = Pz.type.body, color = Pz.colors.secondary,
+                )
+            }
+        } else ChoiceDialog(
+            "Which income is your salary?",
+            incomeSources.map { src -> src.key to "${src.name} · ${Formatters.money(src.typicalMinor, s.currency, decimals = false)} · ${src.count}×" },
+            s.salarySource ?: "",
+            { key -> incomeSources.firstOrNull { it.key == key }?.let { viewModel.setCycle(CycleMode.SALARY, it.typicalDay, it.key) } },
+            { dialog = null },
+            footer = "Each month starts on the day this income is credited, even when it comes early or late. Before it's seen, the month starts on its usual day.",
+        )
         "budget" -> AmountDialog(
             "Monthly budget", s.monthlyBudgetMinor?.let { Money.toDecimal(it).toPlainString() } ?: "",
             "Shown as remaining budget on Home.", { t -> viewModel.setBudget(Formatters.parseAmount(t)) },
@@ -188,3 +225,19 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
 }
 
 
+
+
+private fun ordinal(n: Int) = n.toString() + when {
+    n % 100 in 11..13 -> "th"
+    n % 10 == 1 -> "st"
+    n % 10 == 2 -> "nd"
+    n % 10 == 3 -> "rd"
+    else -> "th"
+}
+
+/** "1st", "28th" or "Salary (Acme)". */
+private fun cycleLabel(s: com.pocketzero.data.preferences.AppSettings, sources: List<com.pocketzero.domain.insights.Cycles.IncomeSource>): String = when (s.cycleMode) {
+    CycleMode.CALENDAR -> "1st"
+    CycleMode.FIXED_DAY -> ordinal(s.cycleStartDay)
+    CycleMode.SALARY -> "Salary" + (sources.firstOrNull { it.key == s.salarySource }?.let { " (${it.name.take(16)})" } ?: "")
+}

@@ -146,7 +146,7 @@ class InsightsRenderTest {
         val recurring = RecurringDetector(zone).detect(allTxs)
         return com.pocketzero.domain.insights.RecapGenerator { m, c -> com.pocketzero.utils.Formatters.money(m, c, decimals = false) }.recap(
             com.pocketzero.domain.insights.RecapInputs(
-                month, today, "INR", summary, if (current) calc.previousMonthToDate(allTxs, today, rules) else calc.month(allTxs, month.minusMonths(1), today, rules),
+                com.pocketzero.domain.insights.Cycle.of(month), today, "INR", summary, if (current) calc.previousMonthToDate(allTxs, today, rules) else calc.month(allTxs, month.minusMonths(1), today, rules),
                 analytics.historyMonths(allTxs, month, 1).isNotEmpty(), analytics.categoryChanges(allTxs, month, today, rules),
                 analytics.anomalies(allTxs, month, rules, recurring).anomalies, intel.merchants(allTxs, month, today, rules),
                 analytics.behaviour(allTxs, month, today, rules, 200_00), intel.recurring(recurring, allTxs, today, emptySet()),

@@ -130,7 +130,7 @@ private fun Header(ui: HomeUiState, onOpenSettings: () -> Unit) {
         IconAction("settings", "Settings", onOpenSettings)
     }
     Column(Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.lg)) {
-        Text(Formatters.monthTitle(ui.today), style = Pz.type.label, color = Pz.colors.primary, modifier = Modifier.semantics { heading() })
+        Text(Formatters.cycleTitle(ui.cycle.start, ui.cycle.endInclusive), style = Pz.type.label, color = Pz.colors.primary, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(4.dp))
         Text("Your money, accounted for.", style = Pz.type.bodySmall, color = Pz.colors.secondary)
     }
@@ -225,7 +225,7 @@ private fun Breakdown(ui: HomeUiState) {
         SectionLabel("Where it went")
         Spacer(Modifier.height(Spacing.md))
         ThermalReceipt(Modifier.fillMaxWidth()) {
-            ReceiptHeader("Spend · " + Formatters.shortMonth(ui.today))
+            ReceiptHeader("Spend · " + Formatters.shortMonth(ui.cycle.labelMonth.atDay(1)))
             rows.forEachIndexed { i, (name, c) ->
                 ReceiptLine(name, Formatters.money(c.amountMinor, ui.currency, decimals = false), reveal = reveal(i))
                 Box(Modifier.graphicsLayer { alpha = reveal(i) }) { ReceiptBar(c.amountMinor / max * reveal(i)) }

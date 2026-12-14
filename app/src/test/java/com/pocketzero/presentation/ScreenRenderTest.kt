@@ -113,6 +113,21 @@ class ScreenRenderTest {
 
     @Test fun home() = capture("home") { HomeContent(homeState(), {}, {}, {}, {}, {}) }
 
+    /** Home with a cycle that starts on the 28th. */
+    @Test fun homeCycle() = capture("home_cycle") {
+        val cal = com.pocketzero.domain.insights.FixedDayCycles(28)
+        val cycle = cal.cycleOf(today)
+        val calc = InsightsCalculator(zone)
+        val rules = SpendingRules()
+        HomeContent(
+            homeState().copy(
+                cycle = cycle, month = calc.cycle(sample, cycle, today, rules),
+                previousToDate = calc.previousCycleComparable(sample, cycle, cal, today, rules),
+            ),
+            {}, {}, {}, {}, {},
+        )
+    }
+
     @Test fun homeEmpty() = capture("home_empty") {
         HomeContent(HomeUiState(loading = false, today = today, automation = AutomationUi(accessGranted = false)), {}, {}, {}, {}, {})
     }

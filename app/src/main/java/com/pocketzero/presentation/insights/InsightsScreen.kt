@@ -56,7 +56,7 @@ fun InsightsScreen(
     viewModel: InsightsViewModel,
     onOpenTransaction: (String) -> Unit = {},
     onOpenMerchant: (String) -> Unit = {},
-    onOpenCategory: (String, java.time.YearMonth) -> Unit = { _, _ -> },
+    onOpenCategory: (String, com.pocketzero.domain.insights.Cycle) -> Unit = { _, _ -> },
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val actions = androidx.compose.runtime.remember(viewModel) {
@@ -82,7 +82,7 @@ fun InsightsContent(
         ScreenHeader("Insights")
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             IconAction("back", "Previous month", onPrevious)
-            Text(Formatters.monthTitle(s.month.atDay(1)), style = Pz.type.label, color = Pz.colors.primary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Text(Formatters.cycleTitle(s.cycle.start, s.cycle.endInclusive), style = Pz.type.label, color = Pz.colors.primary, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             IconAction("chevron", "Next month", onNext, color = if (s.isCurrentMonth) Pz.colors.tertiary else Pz.colors.primary)
         }
         val summary = s.summary
@@ -135,7 +135,7 @@ fun InsightsContent(
                     Section("Categories") {
                         val settle = rememberSettle(summary.byCategory.map { it.amountMinor })
                         summary.byCategory.forEachIndexed { i, c ->
-                            Column(Modifier.clickable { actions.openCategory(c.categoryId, s.month) }.padding(vertical = 7.dp)) {
+                            Column(Modifier.clickable { actions.openCategory(c.categoryId, s.cycle) }.padding(vertical = 7.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     AppIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 14.dp, color = Pz.colors.secondary)
                                     Spacer(Modifier.width(Spacing.sm))

@@ -14,6 +14,23 @@ All figures are calculated on the phone from stored transactions (`domain/insigh
 - **History months:** up to three full months before the month shown, used only if the ledger covers the whole month
   (first transaction on or before its 3rd). A partial first month would understate the baseline.
 
+## Spending cycle ("Month starts")
+
+Settings → Money → **Month starts** decides what "month" means for Home, the budget and every Insights figure
+(`domain/insights/Cycle.kt`):
+
+- **On the 1st** (default): calendar months.
+- **On a day I choose:** e.g. the 28th gives 28 Nov – 27 Dec. Days 29–31 start on the last day of shorter months
+  (31st: 28 Feb – 30 Mar).
+- **When my salary arrives:** pick which income is your salary. Each cycle starts the day it's credited, so an early
+  (before a weekend) or late salary moves the boundary with it. Credits within 10 days of each other count once (a
+  bonus doesn't start a new cycle). Before the first recorded salary, and across gaps over 45 days, cycles start on the
+  salary's usual day. If the salary is late, the current cycle stays open until it arrives.
+
+With a custom cycle, "same point of the month" comparisons use the same day of the cycle, history months are the
+previous three cycles, the forecast runs to the cycle's end, and recaps name the cycle ("28 Oct – 27 Nov … the previous
+cycle"). Chart labels use the month each cycle mostly covers.
+
 ## Monthly overview
 
 | Figure | Calculation |

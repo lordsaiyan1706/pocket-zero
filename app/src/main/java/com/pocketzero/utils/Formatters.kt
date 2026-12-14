@@ -98,6 +98,13 @@ object Formatters {
     fun fullDate(epoch: Long, zone: ZoneId = ZoneId.systemDefault()): String = fullFmt.format(Instant.ofEpochMilli(epoch).atZone(zone))
     fun fullDate(date: LocalDate): String = fullFmt.format(date)
     fun monthTitle(date: LocalDate): String = monthFmt.format(date).uppercase(Locale.ENGLISH)
+
+    private val cycleDayFmt = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+
+    /** "DECEMBER 2026" for a calendar month, "28 NOV – 27 DEC" for a custom cycle. */
+    fun cycleTitle(start: LocalDate, endInclusive: LocalDate): String =
+        if (start.dayOfMonth == 1 && endInclusive == java.time.YearMonth.from(start).atEndOfMonth()) monthTitle(start)
+        else "${cycleDayFmt.format(start)} – ${cycleDayFmt.format(endInclusive)}".uppercase(Locale.ENGLISH)
     fun shortMonth(date: LocalDate): String = shortMonthFmt.format(date).uppercase(Locale.ENGLISH)
 
     fun relativeDay(epoch: Long, zone: ZoneId = ZoneId.systemDefault(), today: LocalDate = LocalDate.now(zone)): String {

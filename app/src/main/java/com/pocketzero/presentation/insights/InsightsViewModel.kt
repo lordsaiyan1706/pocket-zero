@@ -62,6 +62,8 @@ data class InsightsState(
     /** Null when hidden or when there isn't enough data. */
     val personality: com.pocketzero.domain.insights.PersonalityResult? = null,
     val showPersonality: Boolean = true,
+    /** The period shown: a calendar month by default, or the user's cycle (e.g. 28 Nov – 27 Dec). */
+    val cycle: com.pocketzero.domain.insights.Cycle = com.pocketzero.domain.insights.Cycle.of(month),
 )
 
 @HiltViewModel
@@ -79,10 +81,14 @@ class InsightsViewModel @Inject constructor(
 ) : ViewModel() {
     private val splitsSnapshot = splits.snapshot
     private val zone = ZoneId.systemDefault()
-    private val selected = MutableStateFlow(YearMonth.now(zone))
+    /** Any date in the selected cycle; cycles are resolved with the user's calendar on every update. */
+    private val selected = MutableStateFlow(LocalDate.now(zone))
 
-    fun previousMonth() { selected.value = selected.value.minusMonths(1) }
-    fun nextMonth() { if (selected.value < YearMonth.now(zone)) selected.value = selected.value.plusMonths(1) }
+    fun previousMonth() { selected.value = state.value.cycle.start.minusDays(1) }
+    fun nextMonth() {
+        val next = state.value.cycle.endInclusive.plusDays(1)
+        if (!next.isAfter(LocalDate.now(zone))) selected.value = next
+    }
     fun setSmallThreshold(minor: Long) = viewModelScope.launch { settings.setSmallPurchaseMinor(minor) }
 
     /** Confirms a detected recurring payment by marking its latest charge as recurring (as on the detail screen). */
@@ -102,30 +108,32 @@ class InsightsViewModel @Inject constructor(
     fun setSavingsBalance(minor: Long?) = viewModelScope.launch { settings.setSavingsBalance(minor) }
 
     private val history = transactions.observeSince(
-        YearMonth.now(zone).minusMonths(14).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+        YearMonth.now(zone).minusMonths(15).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
     )
 
-    val state: StateFlow<InsightsState> = combine(history, selected, settings.settings, categories.categories, splitsSnapshot) { realTxs, month, s, cats, shared ->
+    val state: StateFlow<InsightsState> = combine(history, selected, settings.settings, categories.categories, splitsSnapshot) { realTxs, anchor, s, cats, shared ->
         val txs = com.pocketzero.domain.splits.PersonalAccounting.effectiveTransactions(realTxs, shared.expenses, shared.settlements, shared.me?.id)
         val today = LocalDate.now(zone)
         val rules = SpendingRules(s.currency, s.countCashAsSpending)
-        val isCurrent = month == YearMonth.from(today)
-        val summary = calculator.month(txs, month, today, rules)
-        // Current month is compared with the same days of last month; past months with the whole previous month.
-        val previous = if (isCurrent) calculator.previousMonthToDate(txs, today, rules)
-        else calculator.month(txs, month.minusMonths(1), today, rules)
+        val calendar = com.pocketzero.domain.insights.Cycles.calendar(s.cycleMode, s.cycleStartDay, s.salarySource, realTxs, today, zone)
+        val cycle = calendar.cycleOf(minOf(anchor, today))
+        val month = cycle.labelMonth
+        val isCurrent = today in cycle
+        val summary = calculator.cycle(txs, cycle, today, rules)
+        // The current cycle is compared with the same days of the previous one; past cycles with the whole previous cycle.
+        val previous = calculator.previousCycleComparable(txs, cycle, calendar, today, rules)
         // Payments the user dismissed as "not recurring" are left out everywhere below.
         val recurring = recurringDetector.detect(realTxs).filter { com.pocketzero.domain.insights.Intelligence.key(it) !in s.dismissedRecurring }
         val recurringInsights = intelligence.recurring(recurring, realTxs, today, s.dismissedRecurring)
         val essential = s.essentialCategories ?: com.pocketzero.domain.insights.EssentialCategories.DEFAULT
         val catMap = cats.associateBy { it.id }
-        val forecast = if (isCurrent) analytics.forecast(txs, today, rules, recurring) else null
-        val pace = if (isCurrent) analytics.pace(txs, today, rules) else null
-        val categoryChanges = analytics.categoryChanges(txs, month, today, rules)
-        val anomalies = analytics.anomalies(txs, month, rules, recurring)
-        val behaviour = analytics.behaviour(txs, month, today, rules, s.smallPurchaseMinor)
-        val merchants = intelligence.merchants(txs, month, today, rules)
-        val monthStart = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val forecast = if (isCurrent) analytics.forecast(txs, today, rules, recurring, calendar) else null
+        val pace = if (isCurrent) analytics.pace(txs, today, rules, calendar) else null
+        val categoryChanges = analytics.categoryChanges(txs, cycle, today, rules, calendar)
+        val anomalies = analytics.anomalies(txs, cycle, rules, recurring)
+        val behaviour = analytics.behaviour(txs, cycle, today, rules, s.smallPurchaseMinor)
+        val merchants = intelligence.merchants(txs, cycle, today, rules, calendar)
+        val monthStart = cycle.start.atStartOfDay(zone).toInstant().toEpochMilli()
         InsightsState(
             loading = false,
             month = month,
@@ -133,7 +141,7 @@ class InsightsViewModel @Inject constructor(
             currency = s.currency,
             summary = summary,
             previous = previous,
-            trend = calculator.trend(txs, month, 6, rules).map { it.first to it.second.spentMinor },
+            trend = calculator.trendCycles(txs, cycle, calendar, 6, rules).map { it.first.labelMonth to it.second.spentMinor },
             recurring = recurring,
             observations = calculator.observations(
                 summary, previous, if (isCurrent) recurring else emptyList(), catMap.mapValues { it.value.name }, monthStart,
@@ -142,10 +150,10 @@ class InsightsViewModel @Inject constructor(
             categories = catMap,
             shared = com.pocketzero.domain.splits.PersonalAccounting.summary(
                 shared.expenses, shared.settlements, shared.me?.id,
-                com.pocketzero.domain.splits.PersonalAccounting.Period(monthStart, month.atEndOfMonth().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1),
+                com.pocketzero.domain.splits.PersonalAccounting.Period(monthStart, cycle.endInclusive.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1),
                 s.currency,
             ).takeIf { it.paidForOthersMinor + it.othersPaidForYouMinor + it.settlementsPaidMinor + it.settlementsReceivedMinor > 0 },
-            overview = analytics.overview(summary, month, today, s.monthlyBudgetMinor, forecast),
+            overview = analytics.overview(summary, cycle, today, s.monthlyBudgetMinor, forecast),
             forecast = forecast,
             pace = pace,
             anomalies = anomalies,
@@ -154,19 +162,20 @@ class InsightsViewModel @Inject constructor(
             smallThresholdMinor = s.smallPurchaseMinor,
             merchants = merchants,
             recurringInsights = recurringInsights,
-            health = intelligence.health(txs, month, today, rules, summary, recurringInsights, essential, s.savingsBalanceMinor),
+            health = intelligence.health(txs, cycle, today, rules, summary, recurringInsights, essential, s.savingsBalanceMinor, calendar),
             essentialCategories = essential,
             dismissedRecurringCount = s.dismissedRecurring.size,
             recap = recapGenerator.recap(
                 com.pocketzero.domain.insights.RecapInputs(
-                    month = month, today = today, currency = s.currency, summary = summary, previous = previous,
-                    previousCovered = analytics.historyMonths(txs, month, 1).isNotEmpty(), categoryChanges = categoryChanges,
+                    cycle = cycle, today = today, currency = s.currency, summary = summary, previous = previous,
+                    previousCovered = analytics.historyCycles(txs, cycle, calendar, 1).isNotEmpty(), categoryChanges = categoryChanges,
                     anomalies = anomalies.anomalies, merchants = merchants, behaviour = behaviour, recurring = recurringInsights,
                     categoryNames = catMap.mapValues { it.value.name },
                 ),
             ),
             personality = if (s.showPersonality) personalityClassifier.classify(txs, today, rules, recurring) else null,
             showPersonality = s.showPersonality,
+            cycle = cycle,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }

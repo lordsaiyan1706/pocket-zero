@@ -21,7 +21,7 @@ import kotlin.math.sqrt
  * data doesn't support one.
  */
 data class Recap(
-    val month: YearMonth,
+    val cycle: Cycle,
     /** The month is still in progress. */
     val partial: Boolean,
     val headline: String,
@@ -35,7 +35,7 @@ data class Recap(
 
 /** Inputs, all already calculated by [InsightsCalculator], [SpendingAnalytics] and [Intelligence]. */
 data class RecapInputs(
-    val month: YearMonth,
+    val cycle: Cycle,
     val today: LocalDate,
     val currency: String,
     val summary: PeriodSummary,
@@ -72,18 +72,28 @@ class RecapGenerator(private val money: MoneyText) {
 
     private fun monthName(m: YearMonth) = m.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
 
+    private val dayMonth = java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
+
+    /** "November" for calendar months; "28 Oct – 27 Nov" for custom cycles. */
+    private fun periodName(c: Cycle) = if (c.isCalendarMonth) monthName(YearMonth.from(c.start)) else "${c.start.format(dayMonth)} – ${c.endInclusive.format(dayMonth)}"
+
     private fun generate(i: RecapInputs, key: String): Recap {
-        val partial = YearMonth.from(i.today) == i.month
+        val c = i.cycle
+        val calendar = c.isCalendarMonth
+        val partial = i.today in c
         val s = i.summary
         val count = i.behaviour?.transactionCount ?: 0
-        val prevName = monthName(i.month.minusMonths(1))
+        // "in November" / "this cycle"; "in October" / "in the previous cycle".
+        val inThis = if (calendar) "in ${periodName(c)}" else if (partial) "this cycle" else "in ${periodName(c)}"
+        val prevName = if (calendar) monthName(YearMonth.from(c.start).minusMonths(1)) else "the previous cycle"
+        val unit = if (calendar) "month" else "cycle"
 
         // Headline: spending, compared with the previous month only when that month is fully recorded.
         val p = i.previous?.takeIf { i.previousCovered && it.spentMinor > 0 }
         val headline = when {
-            s.spentMinor == 0L && s.incomeMinor == 0L -> if (partial) "No spending recorded in ${monthName(i.month)} yet." else "No spending was recorded in ${monthName(i.month)}."
-            s.spentMinor == 0L -> "You received ${m(s.incomeMinor, i)} in ${monthName(i.month)} and recorded no spending."
-            p == null -> if (partial) "You've spent ${m(s.spentMinor, i)} so far in ${monthName(i.month)}." else "You spent ${m(s.spentMinor, i)} in ${monthName(i.month)}."
+            s.spentMinor == 0L && s.incomeMinor == 0L -> if (partial) "No spending recorded $inThis yet." else "No spending was recorded $inThis."
+            s.spentMinor == 0L -> "You received ${m(s.incomeMinor, i)} $inThis and recorded no spending."
+            p == null -> if (partial) "You've spent ${m(s.spentMinor, i)} so far $inThis." else "You spent ${m(s.spentMinor, i)} $inThis."
             else -> {
                 val pct = InsightsCalculator.percentChange(p.spentMinor, s.spentMinor)
                 val change = when {
@@ -91,8 +101,8 @@ class RecapGenerator(private val money: MoneyText) {
                     pct > 0 -> "$pct% more than"
                     else -> "${-pct}% less than"
                 }
-                if (partial) "You've spent ${m(s.spentMinor, i)} so far in ${monthName(i.month)}, $change by this point in $prevName."
-                else "You spent ${m(s.spentMinor, i)} in ${monthName(i.month)}, $change in $prevName."
+                if (partial) "You've spent ${m(s.spentMinor, i)} so far $inThis, $change by this point in $prevName."
+                else "You spent ${m(s.spentMinor, i)} $inThis, $change in $prevName."
             }
         }
 
@@ -104,9 +114,9 @@ class RecapGenerator(private val money: MoneyText) {
             val share = (top.amountMinor * 100.0 / gross).roundToInt()
             found += 0.5 + share / 100.0 to "${name(top.categoryId, i)} was your largest category: ${m(top.amountMinor, i)}, $share% of spending."
         }
-        i.categoryChanges.firstOrNull()?.let { c ->
-            found += 1.0 + c.changePercent / 100.0 to
-                "${name(c.categoryId, i)} was ${c.changePercent}% above your ${c.baselineMonths}-month average${if (partial) " for this point of the month" else ""}."
+        i.categoryChanges.firstOrNull()?.let { ch ->
+            found += 1.0 + ch.changePercent / 100.0 to
+                "${name(ch.categoryId, i)} was ${ch.changePercent}% above your ${ch.baselineMonths}-$unit average${if (partial) " for this point of the $unit" else ""}."
         }
         i.merchants?.takeIf { it.merchantCount >= 6 && it.topFiveSharePercent >= 60 }?.let { mi ->
             found += mi.topFiveSharePercent / 100.0 to "Your five largest merchants accounted for ${mi.topFiveSharePercent}% of spending."
@@ -130,7 +140,7 @@ class RecapGenerator(private val money: MoneyText) {
         i.behaviour?.weekendDifferencePercent?.takeIf { abs(it) >= 30 && (i.behaviour.weekendDays >= 2) }?.let { d ->
             found += 0.3 + minOf(abs(d), 150) / 300.0 to "Weekend days cost ${abs(d)}% ${if (d > 0) "more" else "less"} than weekdays."
         }
-        val rises = i.recurring?.items.orEmpty().filter { it.priceChange != null && it.priceChange.toMinor > it.priceChange.fromMinor && YearMonth.from(it.priceChange.on) == i.month }
+        val rises = i.recurring?.items.orEmpty().filter { it.priceChange != null && it.priceChange.toMinor > it.priceChange.fromMinor && it.priceChange.on in c }
         rises.firstOrNull()?.let { r ->
             found += 0.7 to "${r.pattern.merchant} went up from ${m(r.priceChange!!.fromMinor, i)} to ${m(r.priceChange.toMinor, i)}."
         }
@@ -141,18 +151,18 @@ class RecapGenerator(private val money: MoneyText) {
         val suggestion = when {
             excess != null -> "Consider reviewing your ${name(excess.categoryId, i).lowercase()} spending: it was ${m(excess.excessMinor, i)} above your recent average."
             rises.isNotEmpty() -> "${rises.first().pattern.merchant} now costs ${m(rises.first().priceChange!!.toMinor, i)}. Check that the plan still suits you."
-            s.incomeMinor > 0 && s.spentMinor > s.incomeMinor -> "Spending was higher than income this month. Your categories show where it went."
+            s.incomeMinor > 0 && s.spentMinor > s.incomeMinor -> "Spending was higher than income this $unit. Your categories show where it went."
             small != null -> "Small purchases of ${m(small.thresholdMinor, i)} or less added up to ${m(small.totalMinor, i)} (${small.sharePercent}% of spending)."
             else -> null
         }
 
-        return Recap(i.month, partial, headline, found.sortedByDescending { it.first }.map { it.second }.take(4), suggestion, count, key)
+        return Recap(c, partial, headline, found.sortedByDescending { it.first }.map { it.second }.take(4), suggestion, count, key)
     }
 
     private fun fingerprint(i: RecapInputs): String {
         val s = i.summary
         val parts = listOf(
-            i.month, i.today.takeIf { YearMonth.from(it) == i.month }, i.currency, s.spentMinor, s.incomeMinor, s.countedTransactions,
+            i.cycle, i.today.takeIf { it in i.cycle }, i.currency, s.spentMinor, s.incomeMinor, s.countedTransactions,
             s.byCategory.joinToString { "${it.categoryId}:${it.amountMinor}" }, i.previous?.spentMinor, i.previousCovered,
             i.categoryChanges.joinToString { "${it.categoryId}:${it.currentMinor}:${it.baselineMinor}" },
             i.anomalies.joinToString { it.transaction.id }, i.merchants?.topFiveSharePercent, i.behaviour?.transactionCount,

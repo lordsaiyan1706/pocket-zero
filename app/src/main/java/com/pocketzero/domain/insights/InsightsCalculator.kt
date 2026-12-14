@@ -130,6 +130,26 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         return summarize(transactions, month.atDay(1), end, rules, elapsed)
     }
 
+    /** Summary of a cycle; for the current cycle only the elapsed days count towards the daily average. */
+    fun cycle(transactions: List<Transaction>, cycle: Cycle, today: LocalDate, rules: SpendingRules): PeriodSummary =
+        summarize(transactions, cycle.start, cycle.endInclusive, rules, cycle.daysCounted(today))
+
+    /**
+     * The cycle before [current], cut at the same day of the cycle when [current] is still running (a fair "so far"
+     * comparison); the whole previous cycle otherwise.
+     */
+    fun previousCycleComparable(transactions: List<Transaction>, current: Cycle, calendar: CycleCalendar, today: LocalDate, rules: SpendingRules): PeriodSummary {
+        val prev = calendar.previous(current)
+        return if (today in current) summarize(transactions, prev.start, prev.day(current.daysCounted(today)), rules)
+        else summarize(transactions, prev.start, prev.endInclusive, rules)
+    }
+
+    /** [count] cycles ending with [end], oldest first. */
+    fun trendCycles(transactions: List<Transaction>, end: Cycle, calendar: CycleCalendar, count: Int, rules: SpendingRules): List<Pair<Cycle, PeriodSummary>> {
+        val cycles = generateSequence(end) { calendar.previous(it) }.take(count).toList().reversed()
+        return cycles.map { it to summarize(transactions, it.start, it.endInclusive, rules) }
+    }
+
     /** Previous month cut at the same day-of-month, for a fair "so far" comparison. */
     fun previousMonthToDate(transactions: List<Transaction>, today: LocalDate, rules: SpendingRules): PeriodSummary {
         val prev = YearMonth.from(today).minusMonths(1)

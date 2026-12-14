@@ -60,7 +60,7 @@ import kotlin.math.abs
 data class InsightsActions(
     val openTransaction: (String) -> Unit = {},
     val openMerchant: (String) -> Unit = {},
-    val openCategory: (String, YearMonth) -> Unit = { _, _ -> },
+    val openCategory: (String, com.pocketzero.domain.insights.Cycle) -> Unit = { _, _ -> },
     val smallThreshold: (Long) -> Unit = {},
     val confirmRecurring: (RecurringItem) -> Unit = {},
     val dismissRecurring: (RecurringItem) -> Unit = {},
@@ -377,7 +377,9 @@ internal fun RecapSection(s: InsightsState, actions: InsightsActions) {
     val c = Pz.colors
     InsightsPanel("Monthly recap") {
         Text(
-            (if (r.partial) "${r.month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)} so far" else Formatters.monthTitle(r.month.atDay(1)) + " recap").uppercase(Locale.ENGLISH),
+            (if (r.cycle.isCalendarMonth) {
+                if (r.partial) "${java.time.YearMonth.from(r.cycle.start).month.getDisplayName(java.time.format.TextStyle.FULL, Locale.ENGLISH)} so far" else Formatters.monthTitle(r.cycle.start) + " recap"
+            } else Formatters.cycleTitle(r.cycle.start, r.cycle.endInclusive) + if (r.partial) " · so far" else " · recap").uppercase(Locale.ENGLISH),
             style = Pz.type.label, color = c.tertiary,
         )
         Spacer(Modifier.height(6.dp))

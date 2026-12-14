@@ -42,7 +42,8 @@ data class MerchantInsights(
     val unnamedMinor: Long,
 )
 
-data class MerchantMonth(val month: YearMonth, val amountMinor: Long, val count: Int)
+/** One cycle at a merchant; [month] is the month the cycle mostly covers, for labels. */
+data class MerchantMonth(val month: YearMonth, val amountMinor: Long, val count: Int, val cycle: Cycle = Cycle.of(month))
 
 data class MerchantDetail(
     val key: String,
@@ -139,13 +140,16 @@ class Intelligence(private val zone: ZoneId = ZoneId.systemDefault()) {
      * Merchants for [month] (elapsed days only for the current month), from spending transactions (gross).
      * "Usual" is the average over 2–3 full history months up to the same day of the month.
      */
-    fun merchants(txs: List<Transaction>, month: YearMonth, today: LocalDate, rules: SpendingRules, limit: Int = 5): MerchantInsights {
-        val days = analytics.daysCounted(month, today)
-        val cut = if (YearMonth.from(today) == month) today.dayOfMonth else 31
-        fun inMonth(m: YearMonth, t: Transaction): Boolean { val d = date(t); return d >= m.atDay(1) && d <= m.atDay(minOf(cut, m.lengthOfMonth())) }
-        val spend = txs.filter { analytics.isSpending(it, rules) && days > 0 && inMonth(month, it) }
+    fun merchants(txs: List<Transaction>, month: YearMonth, today: LocalDate, rules: SpendingRules, limit: Int = 5): MerchantInsights =
+        merchants(txs, Cycle.of(month), today, rules, CalendarMonths, limit)
+
+    fun merchants(txs: List<Transaction>, cycle: Cycle, today: LocalDate, rules: SpendingRules, calendar: CycleCalendar, limit: Int = 5): MerchantInsights {
+        val days = cycle.daysCounted(today)
+        val cut = if (today in cycle) days else Int.MAX_VALUE
+        fun inMonth(c: Cycle, t: Transaction): Boolean { val d = date(t); return d >= c.start && d <= c.day(minOf(cut, c.length)) }
+        val spend = txs.filter { analytics.isSpending(it, rules) && days > 0 && inMonth(cycle, it) }
         val named = spend.filter { it.merchantKey != null }
-        val history = analytics.historyMonths(txs, month)
+        val history = analytics.historyCycles(txs, cycle, calendar)
         val usualByKey: Map<String, Long>? = if (history.size >= 2) {
             val sums = HashMap<String, Long>()
             for (m in history) txs.filter { analytics.isSpending(it, rules) && it.merchantKey != null && inMonth(m, it) }.forEach { sums.merge(it.merchantKey!!, it.amountMinor, Long::plus) }
@@ -164,8 +168,8 @@ class Intelligence(private val zone: ZoneId = ZoneId.systemDefault()) {
         val gross = spend.sumOf { it.amountMinor }
         val byAmount = stats.sortedByDescending { it.amountMinor }
         val start = analytics.dataStart(txs)
-        val firstTime = if (start != null && !start.isAfter(month.atDay(1).minusMonths(2))) {
-            val seenBefore = txs.filter { analytics.isSpending(it, rules) && it.merchantKey != null && date(it) < month.atDay(1) }.mapTo(HashSet()) { it.merchantKey!! }
+        val firstTime = if (start != null && !start.isAfter(cycle.start.minusMonths(2))) {
+            val seenBefore = txs.filter { analytics.isSpending(it, rules) && it.merchantKey != null && date(it) < cycle.start }.mapTo(HashSet()) { it.merchantKey!! }
             byAmount.filter { it.key !in seenBefore }
         } else null
         return MerchantInsights(
@@ -179,18 +183,19 @@ class Intelligence(private val zone: ZoneId = ZoneId.systemDefault()) {
     }
 
     /** Everything about one merchant from its spending transactions (refunds and income are not counted). */
-    fun merchantDetail(txs: List<Transaction>, key: String, today: LocalDate, rules: SpendingRules): MerchantDetail? {
+    fun merchantDetail(txs: List<Transaction>, key: String, today: LocalDate, rules: SpendingRules, calendar: CycleCalendar = CalendarMonths): MerchantDetail? {
         val list = txs.filter { it.merchantKey == key && analytics.isSpending(it, rules) }.sortedBy { it.occurredAt }
         val any = txs.lastOrNull { it.merchantKey == key } ?: return null
-        val current = YearMonth.from(today)
-        fun monthSum(m: YearMonth) = list.filter { YearMonth.from(date(it)) == m }.let { MerchantMonth(m, it.sumOf { t -> t.amountMinor }, it.size) }
+        val now = calendar.cycleOf(today)
+        val cycles = generateSequence(now) { calendar.previous(it) }.take(6).toList()
+        fun monthSum(i: Int) = cycles[i].let { c -> list.filter { date(it) in c }.let { MerchantMonth(c.labelMonth, it.sumOf { t -> t.amountMinor }, it.size, c) } }
         return MerchantDetail(
             key = key, name = any.merchant ?: key, totalMinor = list.sumOf { it.amountMinor }, count = list.size,
             averageMinor = if (list.isNotEmpty()) list.sumOf { it.amountMinor } / list.size else 0,
             largest = list.maxByOrNull { it.amountMinor }, firstSeen = list.firstOrNull()?.let(::date), lastSeen = list.lastOrNull()?.let(::date),
-            months = (5 downTo 0).map { monthSum(current.minusMonths(it.toLong())) },
-            thisMonthMinor = monthSum(current).amountMinor, previousMonthMinor = monthSum(current.minusMonths(1)).amountMinor,
-            threeMonthAverageMinor = ((1..3).sumOf { monthSum(current.minusMonths(it.toLong())).amountMinor } / 3.0).roundToLong(),
+            months = (5 downTo 0).map { monthSum(it) },
+            thisMonthMinor = monthSum(0).amountMinor, previousMonthMinor = monthSum(1).amountMinor,
+            threeMonthAverageMinor = ((1..3).sumOf { monthSum(it).amountMinor } / 3.0).roundToLong(),
             categoryId = list.lastOrNull()?.categoryId ?: any.categoryId,
         )
     }
@@ -264,9 +269,14 @@ class Intelligence(private val zone: ZoneId = ZoneId.systemDefault()) {
     fun health(
         txs: List<Transaction>, month: YearMonth, today: LocalDate, rules: SpendingRules, summary: PeriodSummary,
         recurring: RecurringInsights, essential: Set<String>, savingsMinor: Long?,
+    ): FinancialHealth = health(txs, Cycle.of(month), today, rules, summary, recurring, essential, savingsMinor, CalendarMonths)
+
+    fun health(
+        txs: List<Transaction>, cycle: Cycle, today: LocalDate, rules: SpendingRules, summary: PeriodSummary,
+        recurring: RecurringInsights, essential: Set<String>, savingsMinor: Long?, calendar: CycleCalendar,
     ): FinancialHealth {
-        val days = analytics.daysCounted(month, today)
-        val spend = if (days <= 0) emptyList() else txs.filter { analytics.isSpending(it, rules) && date(it) >= month.atDay(1) && date(it) <= month.atDay(days) }
+        val days = cycle.daysCounted(today)
+        val spend = if (days <= 0) emptyList() else txs.filter { analytics.isSpending(it, rules) && date(it) >= cycle.start && date(it) <= cycle.day(days) }
         val fixedIds = recurring.items.filter { it.pattern.cadence != null || it.confirmed }.flatMap { it.pattern.transactionIds }.toSet()
         val fixed = spend.filter { it.id in fixedIds }.sumOf { it.amountMinor }
         val variable = spend.sumOf { it.amountMinor } - fixed
@@ -276,9 +286,9 @@ class Intelligence(private val zone: ZoneId = ZoneId.systemDefault()) {
             in essential -> ess += t.amountMinor
             else -> disc += t.amountMinor
         }
-        val history = analytics.historyMonths(txs, month)
+        val history = analytics.historyCycles(txs, cycle, calendar)
         val calc = InsightsCalculator(zone)
-        val past = history.map { calc.summarize(txs, it.atDay(1), it.atEndOfMonth(), rules) }
+        val past = history.map { calc.summarize(txs, it.start, it.endInclusive, rules) }
         val pastIncome = past.sumOf { it.incomeMinor }
         val pastSpent = past.sumOf { it.spentMinor }
         val avgSpend = if (past.isNotEmpty()) (pastSpent.toDouble() / past.size).roundToLong() else null

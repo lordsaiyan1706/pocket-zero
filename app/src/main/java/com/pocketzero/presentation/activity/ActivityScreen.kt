@@ -68,13 +68,14 @@ fun ActivityScreen(
     viewModel: ActivityViewModel,
     initialKind: ActivityKind?,
     initialCategory: String? = null,
-    initialMonth: java.time.YearMonth? = null,
+    initialFrom: java.time.LocalDate? = null,
+    initialTo: java.time.LocalDate? = null,
     onOpenTransaction: (String) -> Unit,
     onOpenSplitExpense: (String) -> Unit = {},
     onOpenPayments: () -> Unit = {},
 ) {
     LaunchedEffect(initialKind) { viewModel.setInitialKind(initialKind) }
-    LaunchedEffect(initialCategory, initialMonth) { viewModel.setInitialFilter(initialCategory, initialMonth) }
+    LaunchedEffect(initialCategory, initialFrom, initialTo) { viewModel.setInitialFilter(initialCategory, initialFrom, initialTo) }
     val controls by viewModel.controls.collectAsStateWithLifecycle()
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val items = viewModel.items.collectAsLazyPagingItems()

@@ -35,6 +35,12 @@ data class AppSettings(
     val duplicateWindowMinutes: Int = 15,
     val currency: String = "INR",
     val monthlyBudgetMinor: Long? = null,
+    /** When the user's "month" starts: calendar month, a fixed day, or the day the salary arrives. */
+    val cycleMode: com.pocketzero.domain.insights.CycleMode = com.pocketzero.domain.insights.CycleMode.CALENDAR,
+    /** Start day for FIXED_DAY cycles; also the fallback day for SALARY cycles before a salary is seen. */
+    val cycleStartDay: Int = 1,
+    /** Merchant key of the income that counts as salary (SALARY cycles). */
+    val salarySource: String? = null,
     val startingBalanceMinor: Long? = null,
     val startingBalanceAt: Long? = null,
     val enabledSources: Set<String> = SourceRegistry.defaultEnabled,
@@ -86,6 +92,9 @@ class SettingsRepository @Inject constructor(
         val dupWindow = intPreferencesKey("duplicate_window_minutes")
         val currency = stringPreferencesKey("currency")
         val budget = longPreferencesKey("monthly_budget_minor")
+        val cycleMode = stringPreferencesKey("cycle_mode")
+        val cycleStartDay = intPreferencesKey("cycle_start_day")
+        val salarySource = stringPreferencesKey("salary_source")
         val startingBalance = longPreferencesKey("starting_balance_minor")
         val startingBalanceAt = longPreferencesKey("starting_balance_at")
         val enabledSources = stringSetPreferencesKey("enabled_sources")
@@ -120,6 +129,9 @@ class SettingsRepository @Inject constructor(
                 duplicateWindowMinutes = p[Keys.dupWindow] ?: d.duplicateWindowMinutes,
                 currency = p[Keys.currency] ?: d.currency,
                 monthlyBudgetMinor = p[Keys.budget],
+                cycleMode = p[Keys.cycleMode]?.let { v -> com.pocketzero.domain.insights.CycleMode.entries.firstOrNull { it.name == v } } ?: d.cycleMode,
+                cycleStartDay = p[Keys.cycleStartDay] ?: d.cycleStartDay,
+                salarySource = p[Keys.salarySource],
                 startingBalanceMinor = p[Keys.startingBalance],
                 startingBalanceAt = p[Keys.startingBalanceAt],
                 enabledSources = p[Keys.enabledSources] ?: d.enabledSources,
@@ -154,6 +166,13 @@ class SettingsRepository @Inject constructor(
     suspend fun setApprovalMode(v: ApprovalMode) = edit { it[Keys.approval] = v.name }
     suspend fun setDuplicateWindow(minutes: Int) = edit { it[Keys.dupWindow] = minutes.coerceIn(2, 180) }
     suspend fun setCurrency(code: String) = edit { it[Keys.currency] = code }
+    /** Sets how cycles start. [salarySource] is kept only for SALARY mode. */
+    suspend fun setCycle(mode: com.pocketzero.domain.insights.CycleMode, startDay: Int, salarySource: String? = null) = edit {
+        it[Keys.cycleMode] = mode.name
+        it[Keys.cycleStartDay] = startDay.coerceIn(1, 31)
+        if (mode == com.pocketzero.domain.insights.CycleMode.SALARY && salarySource != null) it[Keys.salarySource] = salarySource else it.remove(Keys.salarySource)
+    }
+
     suspend fun setMonthlyBudget(minor: Long?) = edit { if (minor == null || minor <= 0) it.remove(Keys.budget) else it[Keys.budget] = minor }
     suspend fun setStartingBalance(minor: Long?, at: Long = System.currentTimeMillis()) = edit {
         if (minor == null) {

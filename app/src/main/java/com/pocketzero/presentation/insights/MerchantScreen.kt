@@ -77,10 +77,15 @@ class MerchantViewModel @Inject constructor(
     private val key: String = handle.get<String>("key").orEmpty()
     private val zone = ZoneId.systemDefault()
 
-    val state: StateFlow<MerchantUiState> = combine(transactions.observeByMerchant(key), settings.settings, categories.categories) { txs, s, cats ->
+    // Recent history too: salary-based cycles need the salary credits, which aren't this merchant's.
+    private val recent = transactions.observeSince(java.time.YearMonth.now(zone).minusMonths(8).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli())
+
+    val state: StateFlow<MerchantUiState> = combine(transactions.observeByMerchant(key), recent, settings.settings, categories.categories) { txs, all, s, cats ->
+        val today = LocalDate.now(zone)
+        val calendar = com.pocketzero.domain.insights.Cycles.calendar(s.cycleMode, s.cycleStartDay, s.salarySource, all, today, zone)
         MerchantUiState(
             loading = false,
-            detail = intelligence.merchantDetail(txs, key, LocalDate.now(zone), SpendingRules(s.currency, s.countCashAsSpending)),
+            detail = intelligence.merchantDetail(txs, key, today, SpendingRules(s.currency, s.countCashAsSpending), calendar),
             transactions = txs,
             categories = cats.associateBy { it.id },
             currency = s.currency,

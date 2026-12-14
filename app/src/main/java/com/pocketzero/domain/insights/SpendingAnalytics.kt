@@ -165,34 +165,40 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
     /** First local date the ledger covers (any transaction), or null when empty. */
     fun dataStart(txs: List<Transaction>): LocalDate? = txs.minOfOrNull { it.occurredAt }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
 
-    /** Up to [max] full months before [month] that the ledger fully covers, most recent first. */
-    fun historyMonths(txs: List<Transaction>, month: YearMonth, max: Int = 3): List<YearMonth> {
+    /** Up to [max] full cycles before [cycle] that the ledger fully covers, most recent first. */
+    fun historyCycles(txs: List<Transaction>, cycle: Cycle, calendar: CycleCalendar, max: Int = 3): List<Cycle> {
         val start = dataStart(txs) ?: return emptyList()
-        return (1..max).map { month.minusMonths(it.toLong()) }.filter { m -> !start.isAfter(m.atDay(3)) }
+        val out = mutableListOf<Cycle>()
+        var c = cycle
+        repeat(max) { c = calendar.previous(c); if (!start.isAfter(c.start.plusDays(2))) out += c }
+        return out
     }
 
+    /** Calendar-month version of [historyCycles]. */
+    fun historyMonths(txs: List<Transaction>, month: YearMonth, max: Int = 3): List<YearMonth> =
+        historyCycles(txs, Cycle.of(month), CalendarMonths, max).map { YearMonth.from(it.start) }
+
     /** Days of [month] counted: elapsed days for the current month, all days for past months, 0 for future ones. */
-    fun daysCounted(month: YearMonth, today: LocalDate): Int = when {
-        YearMonth.from(today) == month -> today.dayOfMonth
-        today.isBefore(month.atDay(1)) -> 0
-        else -> month.lengthOfMonth()
-    }
+    fun daysCounted(month: YearMonth, today: LocalDate): Int = Cycle.of(month).daysCounted(today)
 
     // ---------------------------------------------------------------------------------------------------------------
     // Overview, pace and forecast
     // ---------------------------------------------------------------------------------------------------------------
 
-    fun overview(summary: PeriodSummary, month: YearMonth, today: LocalDate, budgetMinor: Long?, forecast: MonthForecast?): MonthOverview {
-        val days = daysCounted(month, today)
+    fun overview(summary: PeriodSummary, month: YearMonth, today: LocalDate, budgetMinor: Long?, forecast: MonthForecast?): MonthOverview =
+        overview(summary, Cycle.of(month), today, budgetMinor, forecast)
+
+    fun overview(summary: PeriodSummary, cycle: Cycle, today: LocalDate, budgetMinor: Long?, forecast: MonthForecast?): MonthOverview {
+        val days = cycle.daysCounted(today)
         val net = summary.incomeMinor - summary.spentMinor
-        val isCurrent = YearMonth.from(today) == month
+        val isCurrent = today in cycle
         val budget = budgetMinor?.takeIf { it > 0 }?.let { b ->
             BudgetPace(
                 budgetMinor = b,
                 spentMinor = summary.spentMinor,
                 usedPercent = ((summary.spentMinor.toDouble() / b) * 100).roundToInt(),
-                daysRemaining = if (isCurrent) month.lengthOfMonth() - today.dayOfMonth else 0,
-                evenPaceMinor = (b.toDouble() * days / month.lengthOfMonth()).roundToLong(),
+                daysRemaining = if (isCurrent) cycle.length - days else 0,
+                evenPaceMinor = (b.toDouble() * days / cycle.length).roundToLong(),
                 projectedOverMinor = if (isCurrent) forecast?.let { it.projectedMinor - b } else null,
             )
         }
@@ -203,20 +209,20 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
             savingsRatePercent = if (summary.incomeMinor > 0) ((net.toDouble() / summary.incomeMinor) * 100).roundToInt() else null,
             dailyAverageMinor = if (days > 0) summary.spentMinor / days else 0,
             daysCounted = days,
-            daysInMonth = month.lengthOfMonth(),
+            daysInMonth = cycle.length,
             budget = budget,
         )
     }
 
     /** Current month only: spending so far versus the average of recent full months by the same day. */
-    fun pace(txs: List<Transaction>, today: LocalDate, rules: SpendingRules): SpendingPace? {
-        val month = YearMonth.from(today)
-        val history = historyMonths(txs, month)
+    fun pace(txs: List<Transaction>, today: LocalDate, rules: SpendingRules, calendar: CycleCalendar = CalendarMonths): SpendingPace? {
+        val cycle = calendar.cycleOf(today)
+        val history = historyCycles(txs, cycle, calendar)
         if (history.isEmpty()) return null
-        val day = today.dayOfMonth
-        val usual = history.map { m -> netSpent(txs, m.atDay(1), m.atDay(minOf(day, m.lengthOfMonth())), rules) }.average().roundToLong()
+        val day = cycle.daysCounted(today)
+        val usual = history.map { c -> netSpent(txs, c.start, c.day(day), rules) }.average().roundToLong()
         if (usual <= 0) return null
-        val now = netSpent(txs, month.atDay(1), today, rules)
+        val now = netSpent(txs, cycle.start, today, rules)
         return SpendingPace(now, usual, (((now.toDouble() / usual) - 1) * 100).roundToInt(), history.size)
     }
 
@@ -227,26 +233,28 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
      * with the everyday average of up to three full history months: weight d ÷ (d + 10) on this month after d days.
      * Without history it is this month's pace alone (low confidence in the first week).
      */
-    fun forecast(txs: List<Transaction>, today: LocalDate, rules: SpendingRules, recurring: List<RecurringPattern>): MonthForecast? {
-        val month = YearMonth.from(today)
-        val d = today.dayOfMonth
-        val length = month.lengthOfMonth()
-        val history = historyMonths(txs, month)
+    fun forecast(
+        txs: List<Transaction>, today: LocalDate, rules: SpendingRules, recurring: List<RecurringPattern>, calendar: CycleCalendar = CalendarMonths,
+    ): MonthForecast? {
+        val cycle = calendar.cycleOf(today)
+        val d = cycle.daysCounted(today)
+        val length = cycle.length
+        val history = historyCycles(txs, cycle, calendar)
         if (history.isEmpty() && d < 3) return null
 
         val recurringIds = recurring.filter { it.cadence != null }.flatMap { it.transactionIds }.toSet()
-        val oneOff = oneOffCutoff(txs, month, rules)
+        val oneOff = oneOffCutoff(txs, cycle.start, rules)
         fun everyday(from: LocalDate, to: LocalDate): Long = txs.filter {
             isSpending(it, rules) && it.id !in recurringIds && it.amountMinor <= oneOff && date(it) in from..to
         }.sumOf { it.amountMinor }
 
-        val currentRate = everyday(month.atDay(1), today).toDouble() / d
+        val currentRate = everyday(cycle.start, today).toDouble() / d
         val historyRate = if (history.isEmpty()) null
-        else history.sumOf { everyday(it.atDay(1), it.atEndOfMonth()) }.toDouble() / history.sumOf { it.lengthOfMonth() }
+        else history.sumOf { everyday(it.start, it.endInclusive) }.toDouble() / history.sumOf { it.length }
         val w = d.toDouble() / (d + 10)
         val rate = historyRate?.let { w * currentRate + (1 - w) * it } ?: currentRate
 
-        val monthEnd = month.atEndOfMonth()
+        val monthEnd = cycle.endInclusive
         val due = mutableListOf<RecurringPattern>()
         var dueMinor = 0L
         for (p in recurring) {
@@ -262,14 +270,14 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
             var at = step(Instant.ofEpochMilli(p.lastChargedAt).atZone(zone).toLocalDate())
             if (at <= today) {
                 // Expected earlier this month but not charged yet: still due. Older misses are not counted.
-                if (at >= month.atDay(1)) at = today.plusDays(1) else while (at <= today) at = step(at)
+                if (at >= cycle.start) at = today.plusDays(1) else while (at <= today) at = step(at)
             }
             var n = 0
             while (at <= monthEnd) { n++; at = step(at) }
             if (n > 0) { due += p; dueMinor += p.typicalAmountMinor * n }
         }
 
-        val spent = netSpent(txs, month.atDay(1), today, rules)
+        val spent = netSpent(txs, cycle.start, today, rules)
         val remaining = length - d
         val projected = spent + (rate * remaining).roundToLong() + dueMinor
         val confidence = when {
@@ -281,8 +289,8 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
     }
 
     /** Payments above this count as one-off large payments: 3 × the 90th percentile of the past 90 days, at least ₹5,000. */
-    private fun oneOffCutoff(txs: List<Transaction>, month: YearMonth, rules: SpendingRules): Long {
-        val from = month.atDay(1).minusDays(90)
+    private fun oneOffCutoff(txs: List<Transaction>, cycleStart: LocalDate, rules: SpendingRules): Long {
+        val from = cycleStart.minusDays(90)
         val amounts = txs.filter { isSpending(it, rules) && date(it) >= from }.map { it.amountMinor }.sorted()
         if (amounts.size < 10) return Long.MAX_VALUE
         return maxOf(5_000_00L, 3 * amounts[(amounts.size * 0.9).toInt().coerceAtMost(amounts.lastIndex)])
@@ -300,8 +308,11 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
      *  - Otherwise: flagged when the log-amount is 3+ robust standard deviations above the user's median, at least
      *    5 × the median payment, and above the 95th percentile.
      */
-    fun anomalies(txs: List<Transaction>, month: YearMonth, rules: SpendingRules, recurring: List<RecurringPattern>, limit: Int = 3): AnomalyResult {
-        val start = month.atDay(1)
+    fun anomalies(txs: List<Transaction>, month: YearMonth, rules: SpendingRules, recurring: List<RecurringPattern>, limit: Int = 3): AnomalyResult =
+        anomalies(txs, Cycle.of(month), rules, recurring, limit)
+
+    fun anomalies(txs: List<Transaction>, cycle: Cycle, rules: SpendingRules, recurring: List<RecurringPattern>, limit: Int = 3): AnomalyResult {
+        val start = cycle.start
         val history = txs.filter { isSpending(it, rules) && date(it) < start && date(it) >= start.minusMonths(12) }
         if (history.size < 15) return AnomalyResult(emptyList(), enoughHistory = false)
         val recurringKeys = recurring.filter { it.cadence != null }.map { it.merchantKey }.toSet()
@@ -313,7 +324,7 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
         val typical = exp(medLog).roundToLong()
         val byMerchant = history.filter { it.merchantKey != null }.groupBy { it.merchantKey!! }
 
-        val found = txs.filter { isSpending(it, rules) && YearMonth.from(date(it)) == month && it.amountMinor >= 1_000_00 && it.merchantKey !in recurringKeys }
+        val found = txs.filter { isSpending(it, rules) && date(it) in cycle && it.amountMinor >= 1_000_00 && it.merchantKey !in recurringKeys }
             .mapNotNull { t ->
                 val own = t.merchantKey?.let { byMerchant[it] }
                 if (own != null && own.size >= 3) {
@@ -340,16 +351,20 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
      * history months (2+ needed). For the current month both sides are cut at today's day of the month, so a
      * half-finished month is compared with half-months. Transfers, income and cash are left out.
      */
-    fun categoryChanges(txs: List<Transaction>, month: YearMonth, today: LocalDate, rules: SpendingRules): List<CategoryChange> {
-        val history = historyMonths(txs, month)
+    fun categoryChanges(txs: List<Transaction>, month: YearMonth, today: LocalDate, rules: SpendingRules): List<CategoryChange> =
+        categoryChanges(txs, Cycle.of(month), today, rules, CalendarMonths)
+
+    fun categoryChanges(txs: List<Transaction>, cycle: Cycle, today: LocalDate, rules: SpendingRules, calendar: CycleCalendar): List<CategoryChange> {
+        val history = historyCycles(txs, cycle, calendar)
         if (history.size < 2) return emptyList()
-        val cut = if (YearMonth.from(today) == month) today.dayOfMonth else 31
-        fun byCategory(m: YearMonth): Map<String, Long> {
-            val to = m.atDay(minOf(cut, m.lengthOfMonth()))
+        // Same day of the cycle for the current cycle; whole cycles otherwise.
+        val cut = if (today in cycle) cycle.daysCounted(today) else Int.MAX_VALUE
+        fun byCategory(c: Cycle): Map<String, Long> {
+            val to = c.day(minOf(cut, c.length))
             val out = HashMap<String, Long>()
             for (t in txs) {
                 val d = date(t)
-                if (d < m.atDay(1) || d > to) continue
+                if (d < c.start || d > to) continue
                 when {
                     isSpending(t, rules) -> out.merge(t.categoryId, t.amountMinor, Long::plus)
                     isRefund(t, rules) -> out.merge(t.categoryId, -t.amountMinor, Long::plus)
@@ -357,7 +372,7 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
             }
             return out
         }
-        val current = byCategory(month)
+        val current = byCategory(cycle)
         val past = history.map(::byCategory)
         val excluded = setOf(CategoryIds.TRANSFERS, CategoryIds.INCOME, CategoryIds.CASH)
         return current.filter { it.key !in excluded && it.value > 0 }.mapNotNull { (cat, amount) ->
@@ -377,11 +392,14 @@ class SpendingAnalytics(private val zone: ZoneId = ZoneId.systemDefault()) {
      * before refunds). Patterns use a trailing window of up to three months ending at the same day, starting no
      * earlier than the first recorded transaction. Null when the month has no spending days yet.
      */
-    fun behaviour(txs: List<Transaction>, month: YearMonth, today: LocalDate, rules: SpendingRules, smallThresholdMinor: Long): SpendingBehaviour? {
-        val days = daysCounted(month, today)
+    fun behaviour(txs: List<Transaction>, month: YearMonth, today: LocalDate, rules: SpendingRules, smallThresholdMinor: Long): SpendingBehaviour? =
+        behaviour(txs, Cycle.of(month), today, rules, smallThresholdMinor)
+
+    fun behaviour(txs: List<Transaction>, cycle: Cycle, today: LocalDate, rules: SpendingRules, smallThresholdMinor: Long): SpendingBehaviour? {
+        val days = cycle.daysCounted(today)
         if (days <= 0) return null
-        val from = month.atDay(1)
-        val to = month.atDay(days)
+        val from = cycle.start
+        val to = cycle.day(days)
         val spend = txs.filter { isSpending(it, rules) && date(it) in from..to }
         var weekdayDays = 0; var weekendDays = 0
         generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.forEach { if (isWeekend(it)) weekendDays++ else weekdayDays++ }

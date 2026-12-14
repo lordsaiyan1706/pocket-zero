@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -33,7 +34,15 @@ class SettingsViewModel @Inject constructor(
     private val backup: BackupManager,
     private val maintenance: DataMaintenance,
     categoryRepo: CategoryRepository,
+    transactions: com.pocketzero.data.repositories.TransactionRepository,
 ) : AndroidViewModel(app) {
+    /** Income payers from the last six months: choices for "my salary". */
+    val incomeSources: StateFlow<List<com.pocketzero.domain.insights.Cycles.IncomeSource>> = transactions
+        .observeSince(java.time.YearMonth.now().minusMonths(6).atDay(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+        .map { com.pocketzero.domain.insights.Cycles.incomeSources(it, java.time.ZoneId.systemDefault()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun setCycle(mode: com.pocketzero.domain.insights.CycleMode, day: Int, salarySource: String? = null) = launch { repo.setCycle(mode, day, salarySource) }
     val settings: StateFlow<AppSettings> = repo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     val rules: StateFlow<List<MerchantRule>> = categoryRepo.userRules.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val categories: StateFlow<List<Category>> = categoryRepo.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

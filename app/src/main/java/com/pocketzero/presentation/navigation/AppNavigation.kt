@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
 
 object Routes {
     const val HOME = "home"
-    const val ACTIVITY = "activity?kind={kind}&category={category}&month={month}"
+    const val ACTIVITY = "activity?kind={kind}&category={category}&from={from}&to={to}"
     const val MERCHANT = "merchant/{key}"
     const val INSIGHTS = "insights"
     const val SETTINGS = "settings"
@@ -113,8 +113,9 @@ object Routes {
     fun settle(groupId: String? = null, from: String? = null, to: String? = null, amount: Long? = null, txId: String? = null, currency: String? = null) =
         "splits/settle?" + listOfNotNull(groupId?.let { "groupId=$it" }, from?.let { "from=$it" }, to?.let { "to=$it" }, amount?.let { "amount=$it" }, txId?.let { "txId=$it" }, currency?.let { "currency=$it" }).joinToString("&")
     fun activity(kind: ActivityKind? = null) = if (kind == null) "activity" else "activity?kind=${kind.name}"
-    /** Activity filtered to one category in one month (from Insights). */
-    fun activityFor(categoryId: String, month: java.time.YearMonth) = "activity?category=${android.net.Uri.encode(categoryId)}&month=$month"
+    /** Activity filtered to one category in one period (from Insights): dates as yyyy-MM-dd, inclusive. */
+    fun activityFor(categoryId: String, from: java.time.LocalDate, to: java.time.LocalDate) =
+        "activity?category=${android.net.Uri.encode(categoryId)}&from=$from&to=$to"
     fun merchant(key: String) = "merchant/${android.net.Uri.encode(key)}"
     fun tx(id: String) = "tx/$id"
     fun settings(d: SettingsDestination) = "settings/${d.name.lowercase()}"
@@ -183,20 +184,20 @@ fun MainNavigation() {
             }
             composable(
                 Routes.ACTIVITY,
-                arguments = listOf("kind", "category", "month").map { n -> navArgument(n) { type = NavType.StringType; nullable = true; defaultValue = null } },
+                arguments = listOf("kind", "category", "from", "to").map { n -> navArgument(n) { type = NavType.StringType; nullable = true; defaultValue = null } },
             ) { entry ->
                 val kind = entry.arguments?.getString("kind")?.let { k -> ActivityKind.entries.firstOrNull { it.name == k } }
                 val category = entry.arguments?.getString("category")
-                val month = entry.arguments?.getString("month")?.let { runCatching { java.time.YearMonth.parse(it) }.getOrNull() }
+                fun date(k: String) = entry.arguments?.getString(k)?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
                 ActivityScreen(
-                    hiltViewModel(), kind, initialCategory = category, initialMonth = month, onOpenTransaction = { nav.navigate(Routes.tx(it)) },
+                    hiltViewModel(), kind, initialCategory = category, initialFrom = date("from"), initialTo = date("to"), onOpenTransaction = { nav.navigate(Routes.tx(it)) },
                     onOpenSplitExpense = { nav.navigate("splits/expense/$it") }, onOpenPayments = { nav.navigate("splits/history") },
                 )
             }
             composable(Routes.INSIGHTS) {
                 InsightsScreen(
                     hiltViewModel(), onOpenTransaction = { nav.navigate(Routes.tx(it)) }, onOpenMerchant = { nav.navigate(Routes.merchant(it)) },
-                    onOpenCategory = { cat, month -> nav.navigate(Routes.activityFor(cat, month)) },
+                    onOpenCategory = { cat, cycle -> nav.navigate(Routes.activityFor(cat, cycle.start, cycle.endInclusive)) },
                 )
             }
             composable(Routes.MERCHANT, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
