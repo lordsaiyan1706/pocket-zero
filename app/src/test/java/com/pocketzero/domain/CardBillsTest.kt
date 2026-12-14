@@ -64,4 +64,33 @@ class CardBillsTest {
         assertThat(counted.likelyMissing).isFalse()
         assertThat(a.cardBills(listOf(upi), Cycle.of(month), today, SpendingRules())).isNull()
     }
+
+    // ---- Card bill payee rules ----
+
+    private val auLine = "UPI-AU SMALL FINANCE BAN-***************NKCC@HDFCBANK-HDFC0000001-670030340470-PAYMENT"
+
+    @Test fun `rules match payee names, UPI IDs and narrations loosely`() {
+        val r = com.pocketzero.domain.classification.CardBillRules
+        assertThat(r.matches("AU Small Finance Ban", null, null, auLine)).isTrue()
+        assertThat(r.matches("au small finance", "Au Small Finance Ban", null, null)).isTrue()
+        assertThat(r.matches("nkcc@hdfcbank", null, null, auLine)).isTrue()
+        assertThat(r.matches("ICICI card", null, null, auLine)).isFalse()
+        assertThat(r.clean("  AU   Small ")).isEqualTo("AU Small")
+        assertThat(r.clean("a.")).isNull() // too short to be safe
+        assertThat(r.matches("a.", "a.b", null, null)).isFalse()
+    }
+
+    @Test fun `the classifier turns matching outgoing payments into card bills`() {
+        val classifier = com.pocketzero.domain.classification.TransactionClassifier()
+        val identity = com.pocketzero.domain.models.SelfIdentity(cardBillPayees = setOf("AU SMALL FINANCE"))
+        fun parsed(direction: com.pocketzero.domain.models.Direction) = com.pocketzero.domain.models.ParsedTransaction(
+            amountMinor = 10_254_95, currency = "INR", direction = direction, merchant = "Au Small Finance Ban",
+            parserId = "test", layer = com.pocketzero.domain.models.ParserLayer.GENERIC,
+        )
+        assertThat(classifier.classify(parsed(com.pocketzero.domain.models.Direction.DEBIT), auLine, identity)).isEqualTo(TransactionType.CREDIT_CARD_PAYMENT)
+        // Money coming in from the same payee isn't a bill payment.
+        assertThat(classifier.classify(parsed(com.pocketzero.domain.models.Direction.CREDIT), auLine, identity)).isEqualTo(TransactionType.INCOME)
+        // Without the rule it's an ordinary expense.
+        assertThat(classifier.classify(parsed(com.pocketzero.domain.models.Direction.DEBIT), auLine, com.pocketzero.domain.models.SelfIdentity())).isEqualTo(TransactionType.EXPENSE)
+    }
 }

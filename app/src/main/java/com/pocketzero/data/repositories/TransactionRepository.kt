@@ -176,6 +176,37 @@ class TransactionRepository @Inject constructor(
         it.copy(type = TransactionType.TRANSFER, categoryId = CategoryIds.TRANSFERS, reviewStatus = ReviewStatus.CONFIRMED, isVerified = true)
     }
 
+    /** Past outgoing payments a card bill rule would match. */
+    suspend fun cardBillRuleMatches(rule: String): Int =
+        dao.expensesBetween(0, Long.MAX_VALUE).map { it.toDomain() }.count { com.pocketzero.domain.classification.CardBillRules.applies(rule, it) }
+
+    /** Turns past payments matching [rule] into card bill payments. Returns how many changed. */
+    suspend fun applyCardBillRule(rule: String, now: Long = System.currentTimeMillis()): Int = db.withTransaction {
+        val matches = dao.expensesBetween(0, Long.MAX_VALUE).map { it.toDomain() }.filter { com.pocketzero.domain.classification.CardBillRules.applies(rule, it) }
+        matches.forEach { dao.update(it.copy(type = TransactionType.CREDIT_CARD_PAYMENT, categoryId = CategoryIds.TRANSFERS, updatedAt = now).toEntity()) }
+        matches.size
+    }
+
+    /**
+     * Card bill payments that only [rule] explains (no other rule of the user's matches them): candidates to change back
+     * when the rule is removed.
+     */
+    suspend fun cardBillsOnlyFrom(rule: String, otherRules: Set<String>): List<Transaction> =
+        dao.byType(TransactionType.CREDIT_CARD_PAYMENT.name).map { it.toDomain() }.filter { t ->
+            com.pocketzero.domain.classification.CardBillRules.matches(rule, t.merchant, t.merchantKey, t.originalText) &&
+                !com.pocketzero.domain.classification.CardBillRules.matchesAny(otherRules, t.merchant, t.merchantKey, t.originalText)
+        }
+
+    /** Changes the given card bill payments back to ordinary expenses (category "Others", or a learned one). */
+    suspend fun revertCardBills(ids: List<String>, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        val learned = rules.all().map { it.toDomain() }
+        ids.forEach { id ->
+            val t = dao.get(id)?.toDomain() ?: return@forEach
+            val category = t.merchant?.let { categorizer.suggest(it, learned) } ?: CategoryIds.OTHERS
+            dao.update(t.copy(type = TransactionType.EXPENSE, categoryId = category, updatedAt = now).toEntity())
+        }
+    }
+
     suspend fun setType(id: String, type: TransactionType) = update(id) { tx ->
         val category = when (type) {
             TransactionType.INCOME -> CategoryIds.INCOME

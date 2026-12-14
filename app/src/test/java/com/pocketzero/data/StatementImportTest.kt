@@ -113,6 +113,35 @@ class StatementImportTest {
         assertThat(preview.candidates[2].transaction.type).isEqualTo(TransactionType.EXPENSE)
     }
 
+    @Test fun `card bill payee rules apply to imports, past payments, and can be undone`() = runTest {
+        val settings = SettingsRepository(context)
+        val text = """
+            |Date,Narration,Chq./Ref.No.,Value Dt,Withdrawal Amt.,Deposit Amt.,Closing Balance
+            |30/11/26,UPI-AU SMALL FINANCE BAN-***************NKCC@HDFCBANK-HDFC0000001-670030340470-PAYMENT,0000670030340470,30/11/26,10254.95,,102059.63
+        """.trimMargin()
+        val table = StatementFileReader.read(text.toByteArray())
+        assertThat(importer.preview(table, StatementLayout.detect(table)!!, zone).candidates.single().transaction.type).isEqualTo(TransactionType.EXPENSE)
+        val imported = importer.preview(table, StatementLayout.detect(table)!!, zone).candidates.single().transaction
+        importer.import(listOf(imported))
+
+        // Adding the rule converts the past payment and future imports.
+        settings.addCardBillPayee("AU SMALL FINANCE")
+        val repo = com.pocketzero.data.repositories.TransactionRepository(db, Categorizer())
+        assertThat(repo.cardBillRuleMatches("AU SMALL FINANCE")).isEqualTo(1)
+        assertThat(repo.applyCardBillRule("AU SMALL FINANCE")).isEqualTo(1)
+        assertThat(db.transactionDao().get(imported.id)!!.transactionType).isEqualTo(TransactionType.CREDIT_CARD_PAYMENT)
+        val fresh = StatementFileReader.read(text.replace("30/11/26", "30/12/26").replace("670030340470", "670030349999").toByteArray())
+        assertThat(importer.preview(fresh, StatementLayout.detect(fresh)!!, zone).candidates.single().transaction.type).isEqualTo(TransactionType.CREDIT_CARD_PAYMENT)
+
+        // Another rule also explains it: removing this one leaves it alone; otherwise it can go back.
+        assertThat(repo.cardBillsOnlyFrom("AU SMALL FINANCE", setOf("nkcc@hdfcbank"))).isEmpty()
+        val only = repo.cardBillsOnlyFrom("AU SMALL FINANCE", emptySet())
+        assertThat(only.map { it.id }).containsExactly(imported.id)
+        repo.revertCardBills(only.map { it.id })
+        assertThat(db.transactionDao().get(imported.id)!!.transactionType).isEqualTo(TransactionType.EXPENSE)
+        settings.removeCardBillPayee("AU SMALL FINANCE")
+    }
+
     @Test fun `a matching bank reference links a capture up to three days apart`() = runTest {
         db.transactionDao().insert(captured("sms-1", 180_00, "Blue Tokai", at(1, 9), "509412345678").toEntity())
         val table = StatementFileReader.read(hdfc.toByteArray())

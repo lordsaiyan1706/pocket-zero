@@ -54,6 +54,8 @@ data class AppSettings(
     val selfNames: Set<String> = emptySet(),
     val selfVpas: Set<String> = emptySet(),
     val selfAccounts: Set<String> = emptySet(),
+    /** Card bill payee rules added by the user. */
+    val cardBillPayees: Set<String> = emptySet(),
     val developerMode: Boolean = false,
     /** Insights: purchases at or below this amount count as small purchases. */
     val smallPurchaseMinor: Long = 200_00,
@@ -75,7 +77,7 @@ data class AppSettings(
         duplicateWindowMinutes = duplicateWindowMinutes,
         autoCategorize = autoCategorize,
         storeOriginalText = storeRawText,
-        selfIdentity = SelfIdentity(selfNames, selfVpas.map { it.lowercase() }.toSet(), selfAccounts),
+        selfIdentity = SelfIdentity(selfNames, selfVpas.map { it.lowercase() }.toSet(), selfAccounts, cardBillPayees),
         defaultCurrency = currency,
     )
 
@@ -108,6 +110,7 @@ class SettingsRepository @Inject constructor(
         val selfNames = stringSetPreferencesKey("self_names")
         val selfVpas = stringSetPreferencesKey("self_vpas")
         val selfAccounts = stringSetPreferencesKey("self_accounts")
+        val cardBillPayees = stringSetPreferencesKey("card_bill_payees")
         val developer = booleanPreferencesKey("developer_mode")
         val statementImport = booleanPreferencesKey("statement_import")
         val smallPurchase = longPreferencesKey("small_purchase_minor")
@@ -146,6 +149,7 @@ class SettingsRepository @Inject constructor(
                 selfNames = p[Keys.selfNames] ?: d.selfNames,
                 selfVpas = p[Keys.selfVpas] ?: d.selfVpas,
                 selfAccounts = p[Keys.selfAccounts] ?: d.selfAccounts,
+                cardBillPayees = p[Keys.cardBillPayees] ?: d.cardBillPayees,
                 developerMode = p[Keys.developer] ?: d.developerMode,
                 statementImport = p[Keys.statementImport] ?: d.statementImport,
                 smallPurchaseMinor = p[Keys.smallPurchase] ?: d.smallPurchaseMinor,
@@ -206,6 +210,8 @@ class SettingsRepository @Inject constructor(
         it[Keys.selfVpas] = vpas.map { v -> v.trim().lowercase() }.filter { v -> v.isNotEmpty() }.toSet()
         it[Keys.selfAccounts] = accounts.map { a -> a.filter(Char::isDigit).takeLast(4) }.filter { a -> a.length >= 3 }.toSet()
     }
+    suspend fun addCardBillPayee(rule: String) = edit { it[Keys.cardBillPayees] = (it[Keys.cardBillPayees] ?: emptySet()) + rule }
+    suspend fun removeCardBillPayee(rule: String) = edit { it[Keys.cardBillPayees] = (it[Keys.cardBillPayees] ?: emptySet()) - rule }
     suspend fun setDeveloperMode(v: Boolean) = edit { it[Keys.developer] = v }
     suspend fun setStatementImport(v: Boolean) = edit { it[Keys.statementImport] = v }
     suspend fun setSmallPurchaseMinor(v: Long) = edit { it[Keys.smallPurchase] = v }

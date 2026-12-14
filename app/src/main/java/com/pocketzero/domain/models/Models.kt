@@ -175,6 +175,8 @@ data class SelfIdentity(
     val names: Set<String> = emptySet(),
     val vpas: Set<String> = emptySet(),
     val accountSuffixes: Set<String> = emptySet(),
+    /** The user's card bill payee rules (see CardBillRules): matching outgoing payments are card bills. */
+    val cardBillPayees: Set<String> = emptySet(),
 )
 
 /** Snapshot of the engine-relevant settings. */

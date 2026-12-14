@@ -29,6 +29,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE merchantKey = :merchantKey ORDER BY transactionTime DESC")
     fun observeByMerchant(merchantKey: String): Flow<List<TransactionEntity>>
 
+    @Query("SELECT * FROM transactions WHERE transactionType = :type")
+    suspend fun byType(type: String): List<TransactionEntity>
+
     @Query("SELECT id FROM transactions WHERE id IN (:ids)")
     suspend fun existingIds(ids: List<String>): List<String>
 

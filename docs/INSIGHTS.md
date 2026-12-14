@@ -28,6 +28,13 @@ it's unclassified for essential vs discretionary.
 Statement import recognises bill payments from the CRED merchant and from narrations such as "credit card",
 "CC payment", "card bill" or "payment on CRED".
 
+**Card bill rules** (Settings → Processing → Credit card bills): add text that identifies a card bill payment (part of
+the payee name, UPI ID or bank description, e.g. "AU SMALL FINANCE" or "nkcc@hdfcbank"; at least 3 letters or
+digits). Matching ignores case, spaces and punctuation other than "@" and ".". When added, matching past expenses
+become card bill payments (the screen says how many). New notifications and statement imports matching it are
+classified as card bills; money coming in from the same payee isn't affected. Removing a rule can change back the past
+payments that only that rule explained. Recent larger payees are offered as quick picks.
+
 ## Spending cycle ("Month starts")
 
 Settings → Money → **Month starts** decides what "month" means for Home, the budget and every Insights figure

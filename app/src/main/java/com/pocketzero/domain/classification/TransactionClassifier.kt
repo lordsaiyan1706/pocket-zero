@@ -60,6 +60,11 @@ class TransactionClassifier(
                     else -> null
                 }
             },
+            ClassificationRule { i ->
+                if (i.parsed.direction == Direction.DEBIT && CardBillRules.matchesAny(i.identity.cardBillPayees, i.parsed.merchant, i.parsed.counterpartyVpa, i.text)) {
+                    TransactionType.CREDIT_CARD_PAYMENT
+                } else null
+            },
             ClassificationRule { i -> if (selfTransfer.containsMatchIn(i.text)) TransactionType.TRANSFER else null },
             ClassificationRule { i -> if (walletLoad.containsMatchIn(i.text)) TransactionType.TRANSFER else null },
             ClassificationRule { i -> if (matchesIdentity(i)) TransactionType.TRANSFER else null },

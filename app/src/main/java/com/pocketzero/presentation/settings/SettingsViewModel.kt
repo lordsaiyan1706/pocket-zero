@@ -34,8 +34,39 @@ class SettingsViewModel @Inject constructor(
     private val backup: BackupManager,
     private val maintenance: DataMaintenance,
     categoryRepo: CategoryRepository,
-    transactions: com.pocketzero.data.repositories.TransactionRepository,
+    private val transactions: com.pocketzero.data.repositories.TransactionRepository,
 ) : AndroidViewModel(app) {
+    /** Larger recent payees, as quick picks for a card bill rule: name and total over the last 90 days. */
+    val cardBillSuggestions: StateFlow<List<Pair<String, Long>>> = transactions
+        .observeSince(System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000)
+        .map { txs ->
+            txs.filter { it.type == com.pocketzero.domain.models.TransactionType.EXPENSE && it.amountMinor >= 2_000_00 && it.merchant != null }
+                .groupBy { it.merchant!! }
+                .map { (name, list) -> name to list.sumOf { it.amountMinor } }
+                .sortedByDescending { it.second }
+                .take(8)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Adds a card bill rule and converts matching past payments; reports how many changed. */
+    fun addCardBillRule(text: String, onDone: (String) -> Unit) = launch {
+        val rule = com.pocketzero.domain.classification.CardBillRules.clean(text)
+        if (rule == null) { onDone("Enter at least 3 letters or digits."); return@launch }
+        if (settings.value.cardBillPayees.any { it.equals(rule, ignoreCase = true) }) { onDone("That rule already exists."); return@launch }
+        repo.addCardBillPayee(rule)
+        val n = transactions.applyCardBillRule(rule)
+        onDone(if (n == 0) "Added. No past payments matched; future ones will." else "Added. $n past ${if (n == 1) "payment is" else "payments are"} now card bills.")
+    }
+
+    /** How many past card bills only this rule explains (they could be changed back when it's removed). */
+    fun cardBillRuleImpact(rule: String, onResult: (List<String>) -> Unit) = launch {
+        onResult(transactions.cardBillsOnlyFrom(rule, settings.value.cardBillPayees - rule).map { it.id })
+    }
+
+    fun removeCardBillRule(rule: String, revertIds: List<String>) = launch {
+        repo.removeCardBillPayee(rule)
+        if (revertIds.isNotEmpty()) transactions.revertCardBills(revertIds)
+    }
     /** Income payers from the last six months: choices for "my salary". */
     val incomeSources: StateFlow<List<com.pocketzero.domain.insights.Cycles.IncomeSource>> = transactions
         .observeSince(java.time.YearMonth.now().minusMonths(6).atDay(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())

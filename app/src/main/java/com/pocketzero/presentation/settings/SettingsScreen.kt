@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT }
+enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT, CARD_BILLS }
 
 fun approvalLabel(m: ApprovalMode) = when (m) {
     ApprovalMode.STRICT -> "Careful"
@@ -101,9 +101,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
                 SettingRow("Automatic approval", value = approvalLabel(s.approvalMode), onClick = { dialog = "approval" })
                 SettingRow("Duplicate time window", value = "${s.duplicateWindowMinutes} min", onClick = { dialog = "window" })
                 ToggleRow("Count cash withdrawals as spending", s.countCashAsSpending, viewModel::setCountCash)
-                ToggleRow(
-                    "Count credit card bills as spending", s.countCardBills, viewModel::setCountCardBills,
-                    subtitle = "Turn on if your card purchases aren't captured. Card purchases are then not counted separately, so nothing counts twice.",
+                SettingRow(
+                    "Credit card bills", icon = "card",
+                    subtitle = if (s.cardBillPayees.isEmpty()) "How bills are counted, and your payee rules" else "${s.cardBillPayees.size} payee ${if (s.cardBillPayees.size == 1) "rule" else "rules"}",
+                    value = if (s.countCardBills) "Counted" else "Not counted",
+                    onClick = { onNavigate(SettingsDestination.CARD_BILLS) },
                 )
                 SettingRow("Your accounts and learned rules", subtitle = "Recognise self-transfers; manage category rules", onClick = { onNavigate(SettingsDestination.IDENTITY) })
             }
