@@ -191,7 +191,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.expensesTab(s: Splits
                 val e = item.expense
                 val payers = e.payers.joinToString(", ") { s.name(it.personId) }
                 Row(Modifier.fillMaxWidth().clickable { nav.expense(e.id) }.padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(CategoryVisuals.icon(e.categoryId, cats), size = 36.dp)
+                    IconTile(CategoryVisuals.icon(e.categoryId, cats), size = 36.dp, tint = com.pocketzero.presentation.theme.CategoryColors.of(e.categoryId))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(e.title, style = Pz.type.body, color = Pz.colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)

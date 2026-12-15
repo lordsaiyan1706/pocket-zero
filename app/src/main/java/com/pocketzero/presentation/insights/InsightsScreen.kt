@@ -140,7 +140,7 @@ fun InsightsContent(
                         summary.byCategory.forEachIndexed { i, c ->
                             Column(Modifier.clickable { actions.openCategory(c.categoryId, s.cycle) }.padding(vertical = 7.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    AppIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 14.dp, color = Pz.colors.secondary)
+                                    AppIcon(CategoryVisuals.icon(c.categoryId, s.categories), size = 14.dp, color = com.pocketzero.presentation.theme.CategoryColors.of(c.categoryId))
                                     Spacer(Modifier.width(Spacing.sm))
                                     Text(CategoryVisuals.name(c.categoryId, s.categories), style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f))
                                     Text("${(c.share * 100).toInt()}%", style = Pz.type.label, color = Pz.colors.tertiary)

@@ -208,7 +208,7 @@ private fun DayDetail(day: CalendarDay, items: List<Transaction>, currency: Stri
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            AppIcon(CategoryVisuals.icon(tx.categoryId, categories), size = 14.dp, color = c.secondary)
+            AppIcon(CategoryVisuals.icon(tx.categoryId, categories), size = 14.dp, color = com.pocketzero.presentation.theme.CategoryColors.of(tx.categoryId))
             Column(Modifier.weight(1f)) {
                 Text(tx.title(), style = Pz.type.body, color = c.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(

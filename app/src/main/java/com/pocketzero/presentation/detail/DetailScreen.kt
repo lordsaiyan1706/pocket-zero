@@ -1,5 +1,6 @@
 package com.pocketzero.presentation.detail
 
+import androidx.compose.foundation.layout.width
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -283,7 +284,14 @@ private fun Hero(tx: Transaction, s: DetailState, onCategory: () -> Unit) {
             color = if (tx.isMoneyIn()) Pz.colors.income else Pz.colors.primary,
         )
         Spacer(Modifier.height(Spacing.md))
-        Text(tx.title(), style = Pz.type.display, color = Pz.colors.primary)
+        androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            com.pocketzero.presentation.components.TransactionMark(
+                tx.merchant, CategoryVisuals.icon(tx.categoryId, s.categories), com.pocketzero.presentation.theme.CategoryColors.of(tx.categoryId),
+                paymentApp = tx.paymentApp.takeUnless { tx.isManual }, size = 40.dp,
+            )
+            Spacer(Modifier.width(Spacing.md))
+            Text(tx.title(), style = Pz.type.display, color = Pz.colors.primary)
+        }
         Spacer(Modifier.height(4.dp))
         val time = if (tx.timeSource == TimeSource.PARSED_DATE_ONLY) Formatters.fullDate(tx.occurredAt) else Formatters.fullDate(tx.occurredAt) + " · " + Formatters.time(tx.occurredAt)
         Text(time, style = Pz.type.mono, color = Pz.colors.secondary)

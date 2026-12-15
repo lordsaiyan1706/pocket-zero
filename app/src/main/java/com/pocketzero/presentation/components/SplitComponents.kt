@@ -50,9 +50,9 @@ fun Avatar(initials: String, modifier: Modifier = Modifier, size: Dp = 36.dp, hi
 
 /** Round icon stamp: a small raised disc. */
 @Composable
-fun IconTile(icon: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+fun IconTile(icon: String, modifier: Modifier = Modifier, size: Dp = 40.dp, tint: Color = Pz.colors.primary) {
     Box(modifier.size(size).pzSurface(Elevation.Raised, RoundedCornerShape(Radii.pill)), contentAlignment = Alignment.Center) {
-        AppIcon(icon, size = size * 0.48f)
+        AppIcon(icon, size = size * 0.48f, color = tint)
     }
 }
 

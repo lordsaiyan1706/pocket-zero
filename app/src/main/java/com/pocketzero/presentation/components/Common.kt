@@ -385,7 +385,12 @@ fun TransactionRow(
             .padding(horizontal = pad, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CategoryChip(CategoryVisuals.icon(tx.categoryId, categories), tint = if (tx.reviewStatus == ReviewStatus.SUGGESTED) c.tertiary else c.primary)
+        val suggested = tx.reviewStatus == ReviewStatus.SUGGESTED
+        TransactionMark(
+            tx.merchant, CategoryVisuals.icon(tx.categoryId, categories),
+            tint = if (suggested) c.tertiary else com.pocketzero.presentation.theme.CategoryColors.of(tx.categoryId),
+            paymentApp = tx.paymentApp.takeUnless { tx.isManual }, muted = suggested,
+        )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

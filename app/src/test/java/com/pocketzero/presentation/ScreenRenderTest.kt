@@ -166,7 +166,9 @@ class ScreenRenderTest {
     @Test fun activityRows() = capture("activity_rows") {
         Column {
             ScreenHeader("Activity")
-            val rows = sample.take(8)
+            // Payment apps as recorded from their own notifications.
+            val apps = mapOf("1" to "com.google.android.apps.nbu.paisa.user", "5" to "com.phonepe.app", "2" to "in.amazon.mShop.android.shopping")
+            val rows = sample.take(8).map { it.copy(paymentApp = apps[it.id]) }
             rows.forEachIndexed { i, tx ->
                 val part = when (i) { 0 -> com.pocketzero.presentation.components.SheetPart.FIRST; rows.lastIndex -> com.pocketzero.presentation.components.SheetPart.LAST; else -> com.pocketzero.presentation.components.SheetPart.MIDDLE }
                 TransactionRow(tx, categories, {}, showDate = true, sheet = part)

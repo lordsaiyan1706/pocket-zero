@@ -259,7 +259,7 @@ private fun SharedActivity(
             e.occurredAt to @Composable {
                 val net = com.pocketzero.presentation.splits.SplitsUi.myNetIn(e, snap.me?.id)
                 Row(Modifier.fillMaxWidth().clickable { onOpenExpense(e.id) }.padding(horizontal = Spacing.screen, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    com.pocketzero.presentation.components.IconTile(com.pocketzero.presentation.components.CategoryVisuals.icon(e.categoryId, cats))
+                    com.pocketzero.presentation.components.IconTile(com.pocketzero.presentation.components.CategoryVisuals.icon(e.categoryId, cats), tint = com.pocketzero.presentation.theme.CategoryColors.of(e.categoryId))
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(e.title, style = Pz.type.body, color = Pz.colors.primary)

@@ -114,3 +114,18 @@ Light-mode surfaces (`LightMaterials`): white cards with a #E2E2DE hairline `out
 Red and green stay semantic: spending/owing and income/owed, plus status lights. Selection checkmarks use the primary colour, not green.
 
 Render checks: `ControlsRenderTest` draws every control in each state, and `ScreenRenderTest`/`SplitsRenderTest` write each screen in both themes to `app/build/screens/` (`name.png` dark, `name_light.png` light).
+
+
+## Category colours and merchant marks
+
+- **Category colours** (`CategoryColors`): one muted, ink-like hue per category, used for its icon everywhere (ledger
+  rows, Insights, the calendar, Splits). A deeper tone on the off-white theme and a lighter one on graphite, so a
+  category reads as the same colour in both. Transfers and Others stay neutral; Income uses the income colour. The
+  coral accent is never a category colour, so it keeps meaning "attention". Custom categories get a stable hue from
+  the same set. Charts stay monochrome.
+- **Merchant marks** (`Marks`, `TransactionMark`): a recognised business shows its initial on its own brand colour
+  in a raised square the size of a category chip. Only brands whose colour is well established are listed; anything
+  else keeps the coloured category icon. No artwork is bundled or downloaded.
+- **Payment app badge**: a small round badge for the app that reported the payment (Google Pay, PhonePe, Paytm, CRED,
+  Amazon Pay), pinned to the mark's corner. Never shown for bank apps, SMS or manual entries, and left out where it
+  would only repeat the brand's own mark.

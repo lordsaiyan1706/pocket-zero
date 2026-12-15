@@ -1,5 +1,6 @@
 package com.pocketzero.presentation.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -131,10 +132,11 @@ fun ReceiptBar(fraction: Float) {
     }
 }
 
-/** Tactile category container: a raised rounded square holding an outline icon. */
+/** Tactile category container: a raised rounded square holding an outline icon, washed faintly in its colour. */
 @Composable
 fun CategoryChip(icon: String, modifier: Modifier = Modifier, size: Dp = 36.dp, tint: Color = Pz.colors.primary) {
-    Box(modifier.size(size).pzSurface(Elevation.Raised, RoundedCornerShape(Radii.xs + 4.dp)), contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(Radii.xs + 4.dp)
+    Box(modifier.size(size).pzSurface(Elevation.Raised, shape).background(tint.copy(alpha = 0.09f), shape), contentAlignment = Alignment.Center) {
         AppIcon(icon, size = size * 0.48f, color = tint)
     }
 }
