@@ -86,8 +86,10 @@ fun DetailScreen(
     onSplit: (String) -> Unit = {},
     onOpenSplit: (String) -> Unit = {},
     onSettle: (String) -> Unit = {},
+    onOpenAccount: (String) -> Unit = {},
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    val accounts by viewModel.accountsOf.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -128,6 +130,13 @@ fun DetailScreen(
                     },
                     value = if (tx.isManual) "Manual" else SourceRegistry.displayName(tx.sourcePackage) + (tx.sourceSender?.let { " · $it" } ?: ""),
                 )
+                accounts.first?.let { a ->
+                    SettingRow(
+                        "Account", icon = com.pocketzero.presentation.accounts.kindIcon(a.kind), value = a.displayName,
+                        subtitle = accounts.second?.let { o -> (if (tx.type == TransactionType.CREDIT_CARD_PAYMENT) "Paid to " else "Other side: ") + o.displayName },
+                        onClick = { onOpenAccount(a.id) },
+                    )
+                }
                 ToggleRow("Recurring", tx.isRecurring, viewModel::setRecurring, subtitle = "Subscriptions, rent, bills")
                 ThinDivider()
             }

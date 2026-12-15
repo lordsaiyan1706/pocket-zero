@@ -213,6 +213,34 @@ class ScreenRenderTest {
         }
     }
 
+    private fun account(id: String, kind: com.pocketzero.domain.accounts.AccountKind, inst: String?, suffix: String, bal: Long?, bk: com.pocketzero.domain.accounts.BalanceKind?) =
+        com.pocketzero.domain.accounts.Account(id, kind, inst, suffix, null, "INR", bal, bk, bal?.let { System.currentTimeMillis() - 86_400_000L }, false, 0, 0)
+
+    @Test fun accounts() = capture("accounts") {
+        com.pocketzero.presentation.accounts.AccountsContent(
+            com.pocketzero.presentation.accounts.AccountsState(
+                true,
+                listOf(
+                    com.pocketzero.presentation.accounts.AccountRow(account("a", com.pocketzero.domain.accounts.AccountKind.BANK, "HDFC Bank", "1234", 42_310_55, com.pocketzero.domain.accounts.BalanceKind.AVAILABLE_BALANCE), 128),
+                    com.pocketzero.presentation.accounts.AccountRow(account("b", com.pocketzero.domain.accounts.AccountKind.BANK, "Kotak Bank", "5678", null, null), 12),
+                    com.pocketzero.presentation.accounts.AccountRow(account("c", com.pocketzero.domain.accounts.AccountKind.CARD, "SBI Card", "4321", 48_000_00, com.pocketzero.domain.accounts.BalanceKind.AVAILABLE_LIMIT), 41),
+                ),
+            ),
+            {}, {},
+        )
+    }
+
+    @Test fun accountDetail() = capture("account_detail") {
+        val a = account("c", com.pocketzero.domain.accounts.AccountKind.CARD, "SBI Card", "4321", 12_500_00, com.pocketzero.domain.accounts.BalanceKind.OUTSTANDING)
+        com.pocketzero.presentation.accounts.AccountDetailContent(
+            com.pocketzero.presentation.accounts.AccountDetailState(
+                true, a, com.pocketzero.domain.accounts.AccountActivity(2_000_00, 14_250_00, 9, cardRefundsMinor = 300_00, cardPaymentsMinor = 1_700_00),
+                sample.take(4), categories,
+            ),
+            {}, {}, {}, {}, {},
+        )
+    }
+
     /** "Why this category?" under the category row. */
     @Test fun detailWhy() = capture("detail_why") {
         Column {

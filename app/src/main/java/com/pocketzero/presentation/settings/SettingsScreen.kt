@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT, CARD_BILLS, SMS }
+enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT, CARD_BILLS, SMS, ACCOUNTS }
 
 fun approvalLabel(m: ApprovalMode) = when (m) {
     ApprovalMode.STRICT -> "Careful"
@@ -120,6 +120,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
                 SettingRow("Your accounts and learned rules", subtitle = "Recognise self-transfers; manage category rules", onClick = { onNavigate(SettingsDestination.IDENTITY) })
             }
             SettingsPanel("Money") {
+                SettingRow("Accounts", icon = "bank", subtitle = "Banks, cards and wallets in your messages", onClick = { onNavigate(SettingsDestination.ACCOUNTS) })
                 SettingRow("Currency", value = s.currency, onClick = { dialog = "currency" })
                 SettingRow("Month starts", value = cycleLabel(s, incomeSources), onClick = { dialog = "cycle" })
                 SettingRow("Monthly budget", value = s.monthlyBudgetMinor?.let { Formatters.money(it, s.currency, false) } ?: "Not set", onClick = { dialog = "budget" })

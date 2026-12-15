@@ -42,4 +42,9 @@ class RoomLedgerStore @Inject constructor(
     override suspend fun updateTransaction(transaction: Transaction) = tx.update(transaction.toEntity())
     override suspend fun insertDuplicateEvent(event: DuplicateEvent) = dups.insert(event.toEntity())
     override suspend fun merchantRules(): List<MerchantRule> = rules.all().map { it.toDomain() }
+
+    private val accountDao = db.accountDao()
+    override suspend fun accounts() = accountDao.all().map { it.toDomain() }
+    override suspend fun upsertAccount(account: com.pocketzero.domain.accounts.Account) = accountDao.upsert(account.toEntity())
+    override suspend fun ownAccountSuffixes(minEntries: Int): Set<String> = accountDao.ownSuffixes(minEntries).toSet()
 }

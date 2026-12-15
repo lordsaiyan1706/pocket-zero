@@ -1,5 +1,6 @@
 package com.pocketzero.data.database
 
+import com.pocketzero.data.entities.AccountEntity
 import com.pocketzero.data.entities.CategoryEntity
 import com.pocketzero.data.entities.DuplicateEventEntity
 import com.pocketzero.data.entities.MerchantRuleEntity
@@ -42,6 +43,9 @@ fun TransactionEntity.toDomain() = Transaction(
     userEdited = userEdited,
     decisionMethod = decisionMethod,
     decisionDetail = decisionDetail,
+    accountId = accountId,
+    counterAccountId = counterAccountId,
+    direction = direction,
 )
 
 fun Transaction.toEntity() = TransactionEntity(
@@ -75,6 +79,9 @@ fun Transaction.toEntity() = TransactionEntity(
     userEdited = userEdited,
     decisionMethod = decisionMethod,
     decisionDetail = decisionDetail,
+    accountId = accountId,
+    counterAccountId = counterAccountId,
+    direction = direction,
 )
 
 fun NotificationEventEntity.toDomain() = NotificationEvent(id, notificationFingerprint, notificationKey, sourcePackage, postedAt, receivedAt, linkedTransactionId, processingStatus)
@@ -88,3 +95,16 @@ fun Category.toEntity() = CategoryEntity(id, name, icon, type, isDefault, sortOr
 
 fun MerchantRuleEntity.toDomain() = MerchantRule(id, merchantPattern, categoryId, userDefined, updatedAt, displayName)
 fun MerchantRule.toEntity() = MerchantRuleEntity(id, merchantPattern, categoryId, userDefined, updatedAt, displayName)
+
+fun AccountEntity.toDomain() = com.pocketzero.domain.accounts.Account(
+    id = id,
+    kind = com.pocketzero.domain.accounts.AccountKind.entries.firstOrNull { it.name == kind } ?: com.pocketzero.domain.accounts.AccountKind.BANK,
+    institution = institution, suffix = suffix, name = name, currency = currency,
+    reportedBalanceMinor = reportedBalanceMinor,
+    reportedBalanceKind = com.pocketzero.domain.accounts.BalanceKind.entries.firstOrNull { it.name == reportedBalanceKind },
+    balanceReportedAt = balanceReportedAt, hidden = hidden, createdAt = createdAt, updatedAt = updatedAt,
+)
+
+fun com.pocketzero.domain.accounts.Account.toEntity() = AccountEntity(
+    id, kind.name, institution, suffix, name, currency, reportedBalanceMinor, reportedBalanceKind?.name, balanceReportedAt, hidden, createdAt, updatedAt,
+)

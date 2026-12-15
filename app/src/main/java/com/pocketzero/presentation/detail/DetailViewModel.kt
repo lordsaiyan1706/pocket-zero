@@ -45,12 +45,17 @@ class DetailViewModel @Inject constructor(
     private val dupRepo: DuplicateRepository,
     categories: CategoryRepository,
     splits: com.pocketzero.data.repositories.SplitsRepository,
+    accounts: com.pocketzero.data.repositories.AccountRepository,
 ) : ViewModel() {
     val id: String = checkNotNull(handle["id"])
 
     val refundCandidates = MutableStateFlow<List<Transaction>>(emptyList())
 
     private val txFlow = repo.observe(id)
+    /** The entry's account and, for card bills and transfers, the other account. */
+    val accountsOf = combine(txFlow, accounts.observeAll()) { t, all ->
+        all.firstOrNull { it.id == t?.accountId } to all.firstOrNull { it.id == t?.counterAccountId }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null to null)
     val history = repo.observeHistory(id).stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val state: StateFlow<DetailState> = combine(

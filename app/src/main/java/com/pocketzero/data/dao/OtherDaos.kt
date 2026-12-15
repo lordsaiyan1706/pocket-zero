@@ -127,3 +127,48 @@ interface DuplicateEventDao {
     @Query("DELETE FROM duplicate_events")
     suspend fun deleteAll()
 }
+
+@Dao
+interface AccountDao {
+    @Query("SELECT * FROM accounts ORDER BY kind, institution, suffix")
+    suspend fun all(): List<com.pocketzero.data.entities.AccountEntity>
+
+    @Query("SELECT * FROM accounts ORDER BY kind, institution, suffix")
+    fun observeAll(): Flow<List<com.pocketzero.data.entities.AccountEntity>>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    fun observe(id: String): Flow<com.pocketzero.data.entities.AccountEntity?>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun get(id: String): com.pocketzero.data.entities.AccountEntity?
+
+    @Upsert
+    suspend fun upsert(account: com.pocketzero.data.entities.AccountEntity)
+
+    @Upsert
+    suspend fun upsertAll(accounts: List<com.pocketzero.data.entities.AccountEntity>)
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll()
+
+    @Query(
+        "SELECT a.suffix FROM accounts a JOIN transactions t ON t.accountId = a.id WHERE a.hidden = 0 AND a.suffix IS NOT NULL " +
+            "GROUP BY a.id HAVING COUNT(t.id) >= :minEntries",
+    )
+    suspend fun ownSuffixes(minEntries: Int): List<String>
+
+    /** Entries that belong to the account, either as its own or as the other side (a card's bill payments). */
+    @Query("SELECT * FROM transactions WHERE accountId = :id OR counterAccountId = :id ORDER BY transactionTime DESC")
+    fun observeEntries(id: String): Flow<List<com.pocketzero.data.entities.TransactionEntity>>
+
+    @Query("SELECT accountId AS id, COUNT(*) AS n FROM transactions WHERE accountId IS NOT NULL GROUP BY accountId")
+    fun observeEntryCounts(): Flow<List<AccountCount>>
+
+    @Query("SELECT * FROM transactions WHERE accountId IS NULL AND accountHint IS NOT NULL")
+    suspend fun unlinked(): List<com.pocketzero.data.entities.TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE direction IS NULL AND originalNotificationText IS NOT NULL")
+    suspend fun withoutDirection(): List<com.pocketzero.data.entities.TransactionEntity>
+}
+
+data class AccountCount(val id: String, val n: Int)

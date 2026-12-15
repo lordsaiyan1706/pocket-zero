@@ -112,7 +112,8 @@ have) or an on-device model. Either choice is a product decision: **requires ext
 | Feature | Status | Notes |
 |---|---|---|
 | Card bill detection, payee rules and the count-bills policy | Completed (pre-existing) | Scenarios 6, 28 and 32. |
-| Card liability and outstanding balance per card | Not implemented | Needs the accounts table. |
+| Card accounts with charges, refunds and bill payments received | Completed | Bank-side bill payments are linked to the card they paid. |
+| Outstanding amount and available limit per card | Partially completed | Shown when a message reports them, with the date. They are not computed: without a statement figure to start from, a computed liability would be a guess. Statement and due-date messages are not yet read for this. |
 | Card recommendations | Not implemented | Needs card reward data that Pocket Zero may use. **Requires external configuration.** |
 
 ## Phase 13: Performance, security and release — Partially completed
@@ -125,11 +126,21 @@ have) or an on-device model. Either choice is a product decision: **requires ext
 | Aggregation benchmark (10k+ entries) | Not implemented | |
 | Play Permissions Declaration (SMS) | Requires external configuration | The developer submits it in Play Console. |
 
-## Accounts and balances — Not implemented
+## Accounts and balances — Partially completed
 
-An `accounts` table (bank account, card, wallet, cash) would hold balances reported in messages, link each entry to
-its account, and allow per-account and liability views. The ledger and categories don't depend on it. It is the
-largest remaining piece.
+| Feature | Status | Notes |
+|---|---|---|
+| `accounts` table and migration 4 → 5 | Completed | Additive. `transactions` gains `accountId`, `counterAccountId` and `direction`. Direction is filled in by SQL where the type implies it. Tested. |
+| Discovery from messages | Completed | Kind, institution (from the SMS sender or the bank/card/wallet app) and masked number. The same last digits at two banks give two accounts. A payment app's report without an account is filled in when the bank's SMS for the same payment merges. |
+| Reported balances | Completed | Available balance, available limit and outstanding, read only from wording that says what the figure is. The newest message wins: an older message read during a history scan never replaces a newer balance. Two different figures in one message are both ignored. |
+| Earlier entries linked to accounts | Completed | `DataMaintenance.linkAccounts`, run at start-up. It is idempotent and works from stored evidence only. It doesn't take balances from old messages. |
+| Transfer direction and the other account | Completed | A card bill paid from a bank is linked to the card. A transfer naming two of the user's accounts is linked to both. |
+| The user's established accounts help recognise transfers | Completed | Only visible accounts with at least 3 entries count. A number seen once is never assumed to be the user's. |
+| Accounts screen and account detail | Completed | Settings → Money → Accounts. The detail screen shows the reported balance with its date, this month's money in and out (for cards: charges, refunds and payments), and entries. The user can rename, change the kind, or hide an account. The transaction detail links to its account. |
+| Backup and restore of accounts | Completed | |
+| Estimated running balance per account | Not implemented, by design | It would need every movement to be captured. Only reported balances are shown. |
+| Cash as an account (manual cash entries) | Not implemented | Manual entries aren't yet assigned to accounts. |
+| Merging two accounts the user knows are the same | Not implemented | For example, a debit card number and its bank account. Hiding one is the workaround. |
 
 ## Earlier UI stages
 

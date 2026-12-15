@@ -25,6 +25,7 @@ import com.pocketzero.domain.models.TransactionType
         Index("categoryId"),
         Index("reviewStatus"),
         Index("linkedTransactionId"),
+        Index("accountId"),
     ],
 )
 data class TransactionEntity(
@@ -66,6 +67,28 @@ data class TransactionEntity(
     /** How the category was decided (a DecisionMethod name) and what matched, for "Why this category?". */
     val decisionMethod: String? = null,
     val decisionDetail: String? = null,
+    /** The user's account (accounts.id) and the other account involved, when known. */
+    val accountId: String? = null,
+    val counterAccountId: String? = null,
+    /** DEBIT or CREDIT for [accountId]. */
+    val direction: com.pocketzero.domain.models.Direction? = null,
+)
+
+/** Accounts discovered from messages, with the latest balance a message reported. */
+@Entity(tableName = "accounts", indices = [Index("suffix")])
+data class AccountEntity(
+    @PrimaryKey val id: String,
+    val kind: String,
+    val institution: String?,
+    val suffix: String?,
+    val name: String?,
+    val currency: String,
+    val reportedBalanceMinor: Long?,
+    val reportedBalanceKind: String?,
+    val balanceReportedAt: Long?,
+    @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+    val createdAt: Long,
+    val updatedAt: Long,
 )
 
 /** Every change made to a ledger entry after it was recorded, by the user or by the app. */

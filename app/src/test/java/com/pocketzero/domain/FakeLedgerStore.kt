@@ -31,4 +31,10 @@ class FakeLedgerStore : LedgerStore {
     override suspend fun updateTransaction(transaction: Transaction) { transactions[transaction.id] = transaction }
     override suspend fun insertDuplicateEvent(event: DuplicateEvent) { duplicates += event }
     override suspend fun merchantRules(): List<MerchantRule> = rules
+
+    val accounts = linkedMapOf<String, com.pocketzero.domain.accounts.Account>()
+    override suspend fun accounts() = accounts.values.toList()
+    override suspend fun upsertAccount(account: com.pocketzero.domain.accounts.Account) { accounts[account.id] = account }
+    override suspend fun ownAccountSuffixes(minEntries: Int): Set<String> =
+        accounts.values.filter { a -> !a.hidden && a.suffix != null && transactions.values.count { it.accountId == a.id } >= minEntries }.mapNotNull { it.suffix }.toSet()
 }

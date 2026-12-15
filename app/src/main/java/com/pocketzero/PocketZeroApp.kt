@@ -31,6 +31,7 @@ class PocketZeroApp : Application(), Configuration.Provider {
             categories.seedDefaults()
             runCatching { maintenance.recheckCaptures() }
             runCatching { maintenance.enrichHistory() }
+            runCatching { maintenance.linkAccounts() }
         }
         RetentionWorker.schedule(this)
     }

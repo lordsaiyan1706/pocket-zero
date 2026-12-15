@@ -98,6 +98,7 @@ object Routes {
     const val INSIGHTS = "insights"
     const val SETTINGS = "settings"
     const val TX = "tx/{id}"
+    const val ACCOUNT = "account/{id}"
     const val SPLITS = "splits"
     const val GROUP = "splits/group/{id}"
     const val GROUP_NEW = "splits/group-new"
@@ -118,6 +119,7 @@ object Routes {
         "activity?category=${android.net.Uri.encode(categoryId)}&from=$from&to=$to"
     fun merchant(key: String) = "merchant/${android.net.Uri.encode(key)}"
     fun tx(id: String) = "tx/$id"
+    fun account(id: String) = "account/$id"
     fun settings(d: SettingsDestination) = "settings/${d.name.lowercase()}"
 }
 
@@ -230,6 +232,7 @@ fun MainNavigation() {
                     onSplit = { nav.navigate(Routes.editor(txId = it)) },
                     onOpenSplit = { id -> if (id.isEmpty()) nav.navigate("splits/history") else nav.navigate("splits/expense/$id") },
                     onSettle = { nav.navigate(Routes.settle(txId = it)) },
+                    onOpenAccount = { nav.navigate(Routes.account(it)) },
                 )
             }
             composable(Routes.SPLITS) { SplitsDashboardScreen(splitsVm, splitsNav) }
@@ -275,6 +278,12 @@ fun MainNavigation() {
             composable(Routes.settings(SettingsDestination.SIMULATOR)) { SimulatorScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
             composable(Routes.settings(SettingsDestination.SMS)) {
                 com.pocketzero.presentation.settings.SmsScreen(hiltViewModel(), onBack = { nav.popBackStack() })
+            }
+            composable(Routes.settings(SettingsDestination.ACCOUNTS)) {
+                com.pocketzero.presentation.accounts.AccountsScreen(hiltViewModel(), onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.account(it)) })
+            }
+            composable(Routes.ACCOUNT, arguments = listOf(navArgument("id") { type = NavType.StringType })) {
+                com.pocketzero.presentation.accounts.AccountDetailScreen(hiltViewModel(), onBack = { nav.popBackStack() }, onOpenTransaction = { nav.navigate(Routes.tx(it)) })
             }
             composable(Routes.settings(SettingsDestination.CARD_BILLS)) {
                 com.pocketzero.presentation.settings.CardBillsScreen(hiltViewModel(), onBack = { nav.popBackStack() })

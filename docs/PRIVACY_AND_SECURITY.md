@@ -26,6 +26,8 @@ stored, and what never leaves the device. Each statement here can be checked in 
 - **Observations.** For each message received, a SHA-256 fingerprint and its outcome are kept. The message text is
   not kept there. Observations are deleted after a fixed period.
 - **Learned rules.** These are payee and UPI ID names and categories the user taught.
+- **Accounts.** For each account: the bank or issuer name, the masked last digits as the message printed them, and the
+  latest balance a message reported, with its date. Full account numbers are never seen or stored.
 
 ## What never happens
 

@@ -1,5 +1,9 @@
 package com.pocketzero.domain.engine
 
+import com.pocketzero.domain.accounts.AccountEvidence
+import com.pocketzero.domain.accounts.AccountEvidenceReader
+import com.pocketzero.domain.accounts.AccountKind
+import com.pocketzero.domain.accounts.AccountResolver
 import com.pocketzero.domain.categorization.Categorizer
 import com.pocketzero.domain.categorization.CategoryIds
 import com.pocketzero.domain.categorization.MerchantNormalizer
@@ -10,6 +14,7 @@ import com.pocketzero.domain.classification.TransactionClassifier
 import com.pocketzero.domain.deduplication.DuplicateDetector
 import com.pocketzero.domain.deduplication.DuplicateVerdict
 import com.pocketzero.domain.deduplication.KnownTransaction
+import com.pocketzero.domain.models.Direction
 import com.pocketzero.domain.models.DuplicateEvent
 import com.pocketzero.domain.models.DuplicateReason
 import com.pocketzero.domain.models.DuplicateResolution
@@ -135,7 +140,12 @@ class TransactionProcessor(
             return ProcessingResult(ProcessingStatus.IGNORED_UNPARSEABLE)
         }
 
-        val type = classifier.classify(parsed, text, settings.selfIdentity)
+        // Accounts seen often in the user's own messages also count as theirs when a transfer names two of them.
+        val identity = settings.selfIdentity.let { id ->
+            val own = runCatching { store.ownAccountSuffixes(OWN_ACCOUNT_MIN_ENTRIES) }.getOrDefault(emptySet())
+            if (own.isEmpty()) id else id.copy(accountSuffixes = id.accountSuffixes + own)
+        }
+        val type = classifier.classify(parsed, text, identity)
         val (occurredAt, timeSource) = resolveTime(parsed, raw.postedAt)
         val confidence = ConfidenceScorer.score(parsed, type, source.type)
         val level = ConfidenceScorer.level(confidence)
@@ -191,9 +201,10 @@ class TransactionProcessor(
 
         when (verdict) {
             is DuplicateVerdict.Duplicate -> {
-                val merged = enrich(verdict.existing, candidate, rules, now)
+                val enriched = enrich(verdict.existing, candidate, rules, now)
+                val merged = if (dryRun) enriched else attachAccounts(enriched, candidate, text, now)
                 if (!dryRun) {
-                    if (merged != verdict.existing) store.updateTransaction(merged)
+                    if (merged != verdict.existing) store.updateTransaction(if (merged != enriched) merged.copy(updatedAt = now) else merged)
                     store.insertDuplicateEvent(
                         DuplicateEvent(newId(), verdict.existing.id, null, fingerprint, reporterId, verdict.reason, verdict.score, now, DuplicateResolution.AUTO_MERGED),
                     )
@@ -203,6 +214,7 @@ class TransactionProcessor(
             }
             is DuplicateVerdict.Probable -> {
                 val tx = toTransaction(candidate, categoryId, ReviewStatus.SUGGESTED, linked = null, now).explained(decision)
+                    .let { if (dryRun) it else attachAccounts(it, candidate, text, now) }
                 if (!dryRun) {
                     store.insertTransaction(tx)
                     store.insertDuplicateEvent(
@@ -225,6 +237,7 @@ class TransactionProcessor(
         if (suspectedTransfer != null && status == ReviewStatus.CONFIRMED) status = ReviewStatus.NEEDS_REVIEW
 
         val tx = toTransaction(candidate, categoryId, status, linked?.id, now).explained(decision)
+            .let { if (dryRun) it else attachAccounts(it, candidate, text, now) }
         val resultStatus = if (status == ReviewStatus.SUGGESTED) ProcessingStatus.SUGGESTED_LOW_CONFIDENCE else ProcessingStatus.RECORDED
         if (!dryRun) {
             store.insertTransaction(tx)
@@ -329,6 +342,41 @@ class TransactionProcessor(
         return null
     }
 
+    /**
+     * Links the entry to the account the message came from (and, for card bills and transfers, the other account),
+     * creating an account the first time one is seen and keeping the newest balance a message reported. Ids already
+     * set are kept.
+     */
+    private suspend fun attachAccounts(t: Transaction, c: TransactionCandidate, text: String, now: Long): Transaction {
+        val ev = AccountEvidenceReader.read(
+            text, c.sourcePackage, c.sourceSender, c.sourceType, c.type, c.direction, c.paymentMethod, c.accountHint, c.currency, c.occurredAt,
+        ) ?: return t.copy(direction = t.direction ?: c.direction.takeIf { it != Direction.NONE })
+        val known = store.accounts()
+        val own = AccountResolver.resolve(known, ev, newId, now)
+        if (own.changed) store.upsertAccount(own.account)
+        var counter = t.counterAccountId
+        // A second report of a card bill or transfer from the other side names the other account.
+        if (counter == null && t.accountId != null && t.accountId != own.account.id &&
+            (c.type == TransactionType.CREDIT_CARD_PAYMENT || c.type == TransactionType.TRANSFER)
+        ) counter = own.account.id
+        if (counter == null && c.type == TransactionType.CREDIT_CARD_PAYMENT && ev.kind == AccountKind.BANK) {
+            AccountEvidenceReader.paidCardSuffix(text, c.accountHint)?.let { suffix ->
+                val card = AccountResolver.resolve(store.accounts(), AccountEvidence(AccountKind.CARD, null, suffix, c.currency, null, c.occurredAt), newId, now)
+                if (card.changed) store.upsertAccount(card.account)
+                counter = card.account.id
+            }
+        }
+        if (counter == null && c.type == TransactionType.TRANSFER) {
+            val others = AccountEvidenceReader.otherSuffixes(text, c.accountHint)
+            counter = known.filter { it.id != own.account.id && it.suffix in others && !it.hidden }.singleOrNull()?.id
+        }
+        return t.copy(
+            accountId = t.accountId ?: own.account.id,
+            counterAccountId = counter,
+            direction = t.direction ?: c.direction.takeIf { it != Direction.NONE },
+        )
+    }
+
     private fun Transaction.explained(d: com.pocketzero.domain.categorization.CategoryDecision) =
         copy(decisionMethod = d.method.name, decisionDetail = d.matched)
 
@@ -362,9 +410,11 @@ class TransactionProcessor(
         notes = null,
         createdAt = now,
         updatedAt = now,
+        direction = c.direction.takeIf { it != Direction.NONE },
     )
 
     companion object {
+        const val OWN_ACCOUNT_MIN_ENTRIES = 3
         const val DAY_MS = 24 * 60 * 60 * 1000L
         const val REPOST_LOOKBACK_MS = 7 * DAY_MS
         const val EDIT_LOOKBACK_MS = 2 * DAY_MS

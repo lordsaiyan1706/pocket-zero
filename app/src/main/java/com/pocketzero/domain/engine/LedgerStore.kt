@@ -25,4 +25,9 @@ interface LedgerStore {
     suspend fun insertDuplicateEvent(event: DuplicateEvent)
 
     suspend fun merchantRules(): List<MerchantRule>
+
+    suspend fun accounts(): List<com.pocketzero.domain.accounts.Account>
+    suspend fun upsertAccount(account: com.pocketzero.domain.accounts.Account)
+    /** Masked numbers of visible accounts with at least [minEntries] entries: established as the user's own. */
+    suspend fun ownAccountSuffixes(minEntries: Int): Set<String>
 }

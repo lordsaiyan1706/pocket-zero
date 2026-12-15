@@ -2,6 +2,7 @@ package com.pocketzero.data.repositories
 
 import androidx.room.withTransaction
 import com.pocketzero.data.database.PocketZeroDatabase
+import com.pocketzero.data.database.toEntity
 import com.pocketzero.data.preferences.SettingsRepository
 import com.pocketzero.data.database.toDomain
 import com.pocketzero.domain.categorization.Categorizer
@@ -95,6 +96,39 @@ class DataMaintenance @Inject constructor(
         return changed
     }
 
+    /**
+     * Links entries recorded before accounts existed (or whose account wasn't known then) to their accounts, from
+     * the sender, app and masked number stored with them, and fills in the direction of transfers from their
+     * kept message text. Idempotent: only entries still missing these are touched. Balances are not taken from old
+     * messages here; the next message from each account reports one. Returns how many entries changed.
+     */
+    suspend fun linkAccounts(now: Long = System.currentTimeMillis()): Int {
+        var changed = 0
+        db.withTransaction {
+            val dao = db.transactionDao()
+            val accounts = db.accountDao()
+            db.accountDao().withoutDirection().forEach { t ->
+                val d = com.pocketzero.domain.parsers.DirectionDetector.detect(t.originalNotificationText!!)
+                if (d != com.pocketzero.domain.models.Direction.NONE) dao.update(t.copy(direction = d))
+            }
+            val known = accounts.all().map { it.toDomain() }.toMutableList()
+            accounts.unlinked().map { it.toDomain() }.sortedBy { it.occurredAt }.forEach { t ->
+                val ev = com.pocketzero.domain.accounts.AccountEvidenceReader.read(
+                    null, t.sourcePackage, t.sourceSender, t.sourceType, t.type, t.direction, t.paymentMethod, t.accountHint, t.currency, t.occurredAt,
+                ) ?: return@forEach
+                val r = com.pocketzero.domain.accounts.AccountResolver.resolve(known, ev, { java.util.UUID.randomUUID().toString() }, now)
+                if (r.changed) {
+                    accounts.upsert(r.account.toEntity())
+                    known.removeAll { it.id == r.account.id }
+                    known += r.account
+                }
+                dao.update(t.copy(accountId = r.account.id).toEntity())
+                changed++
+            }
+        }
+        return changed
+    }
+
     /** Deletes every transaction, log and learned rule, and resets settings. */
     suspend fun deleteEverything() {
         db.withTransaction {
@@ -105,6 +139,7 @@ class DataMaintenance @Inject constructor(
             db.splitDao().deleteAllGroups()
             db.splitDao().deleteAllPeople()
             db.transactionDao().deleteAll()
+            db.accountDao().deleteAll()
             db.notificationEventDao().deleteAll()
             db.duplicateEventDao().deleteAll()
             db.merchantRuleDao().deleteAll()

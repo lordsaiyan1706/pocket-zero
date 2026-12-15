@@ -81,8 +81,10 @@ Aggregation        SpendingRules (from settings) → InsightsCalculator → Peri
 Presentation       Home · Activity · Insights · calendar · merchant pages · detail ("why", history)
 ```
 
-Still to come (see the tracker): an accounts table with balances, a general relationship table to replace the single
-`linkedTransactionId`, a review queue for unlinked refunds, and promotion of a pending message to posted.
+Accounts (schema version 5) sit beside the ledger. Each entry has `accountId`, `counterAccountId` and `direction`.
+Accounts keep only the latest balance a message reported. Still to come (see the tracker): a general relationship
+table to replace the single `linkedTransactionId`, a review queue for unlinked refunds, and promotion of a pending
+message to posted.
 
 ## 5. Schema changes
 
@@ -95,3 +97,11 @@ Version 4 (`Migrations.MIGRATION_3_4`, additive):
   changedAt)`, indexed on `transactionId`.
 
 Backups carry the three new columns. Older backup files restore with their defaults. History is not part of backups.
+
+Version 5 (`Migrations.MIGRATION_4_5`, additive):
+
+- `accounts(id, kind, institution, suffix, name, currency, reportedBalanceMinor, reportedBalanceKind,
+  balanceReportedAt, hidden, createdAt, updatedAt)`, indexed on `suffix`.
+- `transactions.accountId`, `transactions.counterAccountId` and `transactions.direction`, indexed on `accountId`.
+  Direction is set in SQL only where the type implies it. Accounts are linked afterwards from stored evidence.
+- Backups include accounts and the new columns.

@@ -5,6 +5,34 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 object Migrations {
     /**
+     * Accounts. Additive: a new table, and three nullable columns on transactions. The direction of entries whose
+     * type implies it is filled in here; accounts themselves are linked afterwards from stored evidence
+     * (DataMaintenance.linkAccounts), so nothing is guessed in SQL.
+     */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `accounts` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `institution` TEXT, `suffix` TEXT, `name` TEXT, " +
+                    "`currency` TEXT NOT NULL, `reportedBalanceMinor` INTEGER, `reportedBalanceKind` TEXT, `balanceReportedAt` INTEGER, " +
+                    "`hidden` INTEGER NOT NULL DEFAULT 0, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_accounts_suffix` ON `accounts` (`suffix`)")
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `accountId` TEXT")
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `counterAccountId` TEXT")
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `direction` TEXT")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_accountId` ON `transactions` (`accountId`)")
+            db.execSQL(
+                "UPDATE `transactions` SET `direction` = 'DEBIT' WHERE `transactionType` IN " +
+                    "('EXPENSE','CASH_WITHDRAWAL','INVESTMENT','INCOME_REVERSAL')",
+            )
+            db.execSQL(
+                "UPDATE `transactions` SET `direction` = 'CREDIT' WHERE `transactionType` IN " +
+                    "('INCOME','REFUND','REVERSAL','INVESTMENT_RETURN','LOAN_DISBURSEMENT')",
+            )
+        }
+    }
+
+    /**
      * User corrections and category explanations. Additive only: existing rows keep every value, are marked as not
      * user-edited (manual entries count as the user's own), and gain an empty edit history.
      */

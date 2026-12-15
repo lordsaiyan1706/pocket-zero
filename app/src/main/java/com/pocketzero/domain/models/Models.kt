@@ -125,6 +125,12 @@ data class Transaction(
     /** How the category was decided ([com.pocketzero.domain.categorization.DecisionMethod] name) and what matched. */
     val decisionMethod: String? = null,
     val decisionDetail: String? = null,
+    /** The user's account this happened in ([com.pocketzero.domain.accounts.Account]), when a message identified it. */
+    val accountId: String? = null,
+    /** The user's other account involved: the card a bill paid, or the account a transfer went to or came from. */
+    val counterAccountId: String? = null,
+    /** Which way money moved for [accountId]: needed for transfers, whose type doesn't say. */
+    val direction: Direction? = null,
 ) {
     val reporterId: String? get() = sourcePackage?.let { Reporter.id(it, sourceSender) }
 }
