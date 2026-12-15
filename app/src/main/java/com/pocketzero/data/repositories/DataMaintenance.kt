@@ -3,7 +3,15 @@ package com.pocketzero.data.repositories
 import androidx.room.withTransaction
 import com.pocketzero.data.database.PocketZeroDatabase
 import com.pocketzero.data.preferences.SettingsRepository
+import com.pocketzero.data.database.toDomain
+import com.pocketzero.domain.categorization.Categorizer
+import com.pocketzero.domain.categorization.CategoryIds
+import com.pocketzero.domain.categorization.MerchantNormalizer
+import com.pocketzero.domain.categorization.MerchantResolver
+import com.pocketzero.domain.categorization.PaymentApps
 import com.pocketzero.domain.models.ReviewStatus
+import com.pocketzero.domain.models.TransactionType
+import com.pocketzero.domain.parsers.VpaExtractor
 import com.pocketzero.domain.parsers.TransactionDetector
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,6 +57,43 @@ class DataMaintenance @Inject constructor(
         return moved
     }
 
+    /**
+     * Once, after payment apps, payee UPI IDs and brand names were added: fills them into automatic captures
+     * recorded before. Only from evidence already stored (the reporting app, merged reports, the kept notification
+     * text); nothing is guessed, and names the user typed are kept unless they already name a known brand.
+     * Returns how many transactions changed.
+     */
+    suspend fun enrichHistory(now: Long = System.currentTimeMillis()): Int {
+        if (settings.enrichmentVersion() >= ENRICHMENT_VERSION) return 0
+        var changed = 0
+        db.withTransaction {
+            val reportedBy = db.duplicateEventDao().merged()
+                .groupBy { it.existingTransactionId }
+                .mapValues { (_, events) -> events.firstNotNullOfOrNull { PaymentApps.fromPackage(it.incomingSource?.substringBefore('#')) } }
+            val rules = db.merchantRuleDao().all().map { it.toDomain() }
+            val categorizer = Categorizer()
+            db.transactionDao().all().filter { !it.isManuallyAdded }.forEach { t ->
+                val cash = t.transactionType == TransactionType.CASH_WITHDRAWAL
+                val app = t.paymentApp ?: PaymentApps.fromPackage(t.sourcePackage) ?: reportedBy[t.id]
+                val vpa = t.counterpartyVpa ?: t.originalNotificationText?.takeUnless { cash }?.let(VpaExtractor::extract)
+                // The payee's ID only names the business when the name shown may still be the bank's own wording.
+                val untouched = t.merchant == null || '@' in t.merchant || t.updatedAt == t.createdAt
+                val brand = if (cash) null else MerchantResolver.resolve(t.merchant, vpa?.takeIf { untouched })
+                val key = brand?.let { MerchantNormalizer.key(it) } ?: t.merchantKey
+                val category = if (brand != null && t.categoryId == CategoryIds.OTHERS && t.transactionType == TransactionType.EXPENSE) {
+                    categorizer.categorize(t.transactionType, key, null, rules, vpa)
+                } else t.categoryId
+                val updated = t.copy(paymentApp = app, counterpartyVpa = vpa, merchant = brand ?: t.merchant, merchantKey = key, categoryId = category)
+                if (updated != t) {
+                    db.transactionDao().update(updated.copy(updatedAt = now))
+                    changed++
+                }
+            }
+        }
+        settings.setEnrichmentVersion(ENRICHMENT_VERSION)
+        return changed
+    }
+
     /** Deletes every transaction, log and learned rule, and resets settings. */
     suspend fun deleteEverything() {
         db.withTransaction {
@@ -73,5 +118,7 @@ class DataMaintenance @Inject constructor(
         /** Fingerprints only need to outlive late or re-delivered notifications. */
         const val EVENT_RETENTION_DAYS = 60L
         const val DUPLICATE_LOG_RETENTION_DAYS = 365L
+        /** Bump when [enrichHistory] learns something new to fill in. */
+        const val ENRICHMENT_VERSION = 1
     }
 }

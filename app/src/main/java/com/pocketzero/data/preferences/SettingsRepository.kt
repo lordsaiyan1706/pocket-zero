@@ -129,6 +129,7 @@ class SettingsRepository @Inject constructor(
         val showPersonality = booleanPreferencesKey("show_personality")
         val countCardBills = booleanPreferencesKey("count_card_bills")
         val detectorVersion = intPreferencesKey("detector_rules_version")
+        val enrichmentVersion = intPreferencesKey("enrichment_version")
         val bootSeen = booleanPreferencesKey("boot_animation_seen")
     }
 
@@ -240,6 +241,8 @@ class SettingsRepository @Inject constructor(
 
     suspend fun detectorRulesVersion(): Int = context.dataStore.data.first()[Keys.detectorVersion] ?: 1
     suspend fun setDetectorRulesVersion(v: Int) = edit { it[Keys.detectorVersion] = v }
+    suspend fun enrichmentVersion(): Int = context.dataStore.data.first()[Keys.enrichmentVersion] ?: 0
+    suspend fun setEnrichmentVersion(v: Int) = edit { it[Keys.enrichmentVersion] = v }
 
     suspend fun clear() = context.dataStore.edit { it.clear() }
 }

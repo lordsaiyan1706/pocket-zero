@@ -4,6 +4,15 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 object Migrations {
+    /** Payment app and UPI ID on transactions; learned merchant names on rules. Additive, nullable columns only. */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `paymentApp` TEXT")
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `counterpartyVpa` TEXT")
+            db.execSQL("ALTER TABLE `merchant_rules` ADD COLUMN `displayName` TEXT")
+        }
+    }
+
     /** Adds Splits. Existing tables are untouched. SQL generated from the exported v2 schema. */
     val MIGRATION_1_2 = object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {

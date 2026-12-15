@@ -1,5 +1,7 @@
 package com.pocketzero.presentation.activity
 
+import com.pocketzero.domain.categorization.PaymentApps
+import com.pocketzero.data.repositories.MethodFilter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -170,6 +172,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit) {
 private fun FilterSheet(vm: ActivityViewModel, controls: ActivityControls, onDismiss: () -> Unit) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
+    val apps by vm.paymentApps.collectAsStateWithLifecycle()
     var min by remember { mutableStateOf(controls.minAmountText) }
     var max by remember { mutableStateOf(controls.maxAmountText) }
     ModalBottomSheet(onDismissRequest = { vm.setAmountRange(min, max); onDismiss() }, containerColor = Pz.colors.surface, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
@@ -184,6 +187,20 @@ private fun FilterSheet(vm: ActivityViewModel, controls: ActivityControls, onDis
             Spacer(Modifier.height(Spacing.sm))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 categories.forEach { c -> Chip(c.name, c.id in controls.filter.categoryIds, { vm.toggleCategory(c.id) }) }
+            }
+            Spacer(Modifier.height(Spacing.lg))
+            SectionLabel("Payment method")
+            Spacer(Modifier.height(Spacing.sm))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                MethodFilter.entries.forEach { m -> Chip(m.label, m in controls.filter.methods, { vm.toggleMethod(m) }) }
+            }
+            if (apps.isNotEmpty()) {
+                Spacer(Modifier.height(Spacing.lg))
+                SectionLabel("Paid with")
+                Spacer(Modifier.height(Spacing.sm))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    apps.forEach { p -> Chip(PaymentApps.displayName(p), p in controls.filter.paymentApps, { vm.togglePaymentApp(p) }) }
+                }
             }
             Spacer(Modifier.height(Spacing.lg))
             SectionLabel("Source")

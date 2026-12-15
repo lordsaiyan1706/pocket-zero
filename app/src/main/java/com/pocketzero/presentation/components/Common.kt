@@ -410,7 +410,8 @@ fun TransactionRow(
             val meta = buildList {
                 add(badge ?: CategoryVisuals.name(tx.categoryId, categories))
                 add(if (showDate) Formatters.relativeDay(tx.occurredAt) + " " + Formatters.time(tx.occurredAt) else Formatters.time(tx.occurredAt))
-                add(if (tx.isManual) "Manual" else SourceRegistry.displayName(tx.sourcePackage))
+                // The app the user paid with says more than which source reported it.
+                add(if (tx.isManual) "Manual" else tx.paymentApp?.let(com.pocketzero.domain.categorization.PaymentApps::displayName) ?: SourceRegistry.displayName(tx.sourcePackage))
             }
             Text(meta.joinToString(" · "), style = Pz.type.bodySmall, color = c.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

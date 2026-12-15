@@ -67,6 +67,7 @@ class TransactionRepository @Inject constructor(
     fun observeAutoCapturedSince(from: Long) = dao.observeAutoCapturedSince(from)
     fun observeLastAutoCapture() = dao.observeLastAutoCapture()
     fun observeSourceCounts() = dao.observeSourceCounts()
+    fun observePaymentApps() = dao.observePaymentApps()
     fun observeNetFlowSince(currency: String, since: Long) = dao.observeNetFlowSince(currency, since)
 
     suspend fun get(id: String): Transaction? = dao.get(id)?.toDomain()
@@ -147,9 +148,18 @@ class TransactionRepository @Inject constructor(
             updatedAt = now,
         )
         dao.update(updated.toEntity())
+        val vpa = current.counterpartyVpa
         if (edit.categoryId != current.categoryId) {
             learnCategory(key, edit.categoryId, now)
             if (key != null) dao.recategorizeMerchant(key, current.categoryId, edit.categoryId, id, now)
+            if (vpa != null) dao.recategorizeVpa(vpa, current.categoryId, edit.categoryId, id, now)
+        }
+        // Naming an automatic payment's payee teaches that name for its UPI ID.
+        if (vpa != null && !current.isManual && merchant != null && merchant != current.merchant) {
+            dao.renameVpa(vpa, current.merchant, merchant, key, id, now)
+        }
+        if (vpa != null && !current.isManual && (edit.categoryId != current.categoryId || merchant != current.merchant)) {
+            learnVpa(vpa, edit.categoryId, merchant?.takeIf { it != current.merchant }, now)
         }
         resolvePendingFor(id)
     }
@@ -161,6 +171,20 @@ class TransactionRepository @Inject constructor(
         learnCategory(current.merchantKey, categoryId, now)
         // Earlier automatic entries from the same merchant still in the old category follow the correction.
         if (current.merchantKey != null) dao.recategorizeMerchant(current.merchantKey, current.categoryId, categoryId, id, now)
+        current.counterpartyVpa?.let { vpa ->
+            dao.recategorizeVpa(vpa, current.categoryId, categoryId, id, now)
+            learnVpa(vpa, categoryId, null, now)
+        }
+    }
+
+    /**
+     * Remembers a correction for a payee's UPI ID: a person's ID prints a different name at every bank, so the ID is
+     * what identifies them. Keeps a name learned before when this correction gives none.
+     */
+    private suspend fun learnVpa(vpa: String, categoryId: String, name: String?, now: Long) {
+        val pattern = Categorizer.vpaPattern(vpa)
+        val existing = rules.find(pattern)
+        rules.upsert(MerchantRuleEntity(existing?.id ?: UUID.randomUUID().toString(), pattern, categoryId, true, now, name ?: existing?.displayName))
     }
 
     private suspend fun learnCategory(merchantKey: String?, categoryId: String, now: Long) {

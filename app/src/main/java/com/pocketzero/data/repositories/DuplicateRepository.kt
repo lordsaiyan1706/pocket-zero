@@ -52,6 +52,8 @@ class DuplicateRepository @Inject constructor(
                 accountHint = existing.accountHint ?: incoming.accountHint,
                 merchant = existing.merchant ?: incoming.merchant,
                 merchantKey = existing.merchantKey ?: incoming.merchantKey,
+                paymentApp = existing.paymentApp ?: incoming.paymentApp,
+                counterpartyVpa = existing.counterpartyVpa ?: incoming.counterpartyVpa,
             )
             if (enriched != existing) tx.update(enriched.copy(updatedAt = now).toEntity())
         }

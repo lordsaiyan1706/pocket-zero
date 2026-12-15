@@ -99,6 +99,10 @@ interface DuplicateEventDao {
     @Query("SELECT * FROM duplicate_events ORDER BY detectedAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<DuplicateEventEntity>>
 
+    /** Reports folded into an existing transaction: who else reported each payment. */
+    @Query("SELECT * FROM duplicate_events WHERE incomingSource IS NOT NULL AND resolutionStatus IN ('AUTO_MERGED', 'CONFIRMED_DUPLICATE')")
+    suspend fun merged(): List<DuplicateEventEntity>
+
     @Query("SELECT * FROM duplicate_events WHERE resolutionStatus = 'PENDING' ORDER BY detectedAt DESC")
     fun observePending(): Flow<List<DuplicateEventEntity>>
 

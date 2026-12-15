@@ -3,6 +3,8 @@ package com.pocketzero.domain.engine
 import com.pocketzero.domain.categorization.Categorizer
 import com.pocketzero.domain.categorization.CategoryIds
 import com.pocketzero.domain.categorization.MerchantNormalizer
+import com.pocketzero.domain.categorization.MerchantResolver
+import com.pocketzero.domain.categorization.PaymentApps
 import com.pocketzero.domain.classification.ConfidenceScorer
 import com.pocketzero.domain.classification.TransactionClassifier
 import com.pocketzero.domain.deduplication.DuplicateDetector
@@ -138,9 +140,14 @@ class TransactionProcessor(
         val confidence = ConfidenceScorer.score(parsed, type, source.type)
         val level = ConfidenceScorer.level(confidence)
         // An ATM's machine code ("ATM S1ANMU23") isn't a merchant: cash withdrawals show as "Cash withdrawal".
+        val rules = store.merchantRules()
+        val vpa = parsed.counterpartyVpa?.lowercase()?.takeIf { type != TransactionType.CASH_WITHDRAWAL }
         val merchantName = parsed.merchant?.takeUnless { type == TransactionType.CASH_WITHDRAWAL && Regex("(?i)\\batm\\b|\\d").containsMatchIn(it) }
-        val displayMerchant = merchantName?.let(MerchantExtractor::prettify)
-        val merchantKey = MerchantNormalizer.key(merchantName ?: parsed.counterpartyVpa.takeIf { type != TransactionType.CASH_WITHDRAWAL })
+        // Who was paid: a name the user gave this UPI ID, else a recognised business, else the name as written.
+        val learnedName = vpa?.let { v -> rules.firstOrNull { it.userDefined && it.merchantPattern == Categorizer.vpaPattern(v) }?.displayName }
+        val brand = if (type == TransactionType.CASH_WITHDRAWAL) null else MerchantResolver.resolve(merchantName, vpa)
+        val displayMerchant = learnedName ?: brand ?: merchantName?.let(MerchantExtractor::prettify)
+        val merchantKey = MerchantNormalizer.key(learnedName ?: brand ?: merchantName ?: vpa)
 
         val candidate = TransactionCandidate(
             amountMinor = parsed.amountMinor,
@@ -162,6 +169,8 @@ class TransactionProcessor(
             confidenceLevel = level,
             fingerprint = fingerprint,
             notificationKey = raw.key,
+            paymentApp = PaymentApps.fromPackage(raw.packageName),
+            counterpartyVpa = vpa,
         )
 
         // --- De-duplication ---
@@ -173,8 +182,7 @@ class TransactionProcessor(
             detector.evaluate(candidate, refKnown, known, settings.duplicateWindowMinutes)
         }
 
-        val rules = store.merchantRules()
-        val categoryId = if (settings.autoCategorize) categorizer.categorize(type, merchantKey, text, rules) else defaultCategory(type)
+        val categoryId = if (settings.autoCategorize) categorizer.categorize(type, merchantKey, text, rules, vpa) else defaultCategory(type)
 
         when (verdict) {
             is DuplicateVerdict.Duplicate -> {
@@ -281,6 +289,9 @@ class TransactionProcessor(
             reference = existing.reference ?: c.reference,
             accountHint = existing.accountHint ?: c.accountHint,
             paymentMethod = if (existing.paymentMethod == PaymentMethod.UNKNOWN) c.paymentMethod else existing.paymentMethod,
+            // A payment app that reported the same payment tells us what the user paid with.
+            paymentApp = existing.paymentApp ?: c.paymentApp,
+            counterpartyVpa = existing.counterpartyVpa ?: c.counterpartyVpa,
             confidence = maxOf(existing.confidence, c.confidence),
             reviewStatus = status,
             isVerified = existing.isVerified || status == ReviewStatus.CONFIRMED,
@@ -337,6 +348,8 @@ class TransactionProcessor(
         sourceType = c.sourceType,
         originalText = c.originalText,
         confidence = c.confidence,
+        paymentApp = c.paymentApp,
+        counterpartyVpa = c.counterpartyVpa,
         isManual = false,
         isVerified = status == ReviewStatus.CONFIRMED,
         reviewStatus = status,

@@ -37,6 +37,8 @@ fun TransactionEntity.toDomain() = Transaction(
     notes = notes,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    paymentApp = paymentApp,
+    counterpartyVpa = counterpartyVpa,
 )
 
 fun Transaction.toEntity() = TransactionEntity(
@@ -65,6 +67,8 @@ fun Transaction.toEntity() = TransactionEntity(
     notes = notes,
     createdAt = createdAt,
     updatedAt = updatedAt,
+    paymentApp = paymentApp,
+    counterpartyVpa = counterpartyVpa,
 )
 
 fun NotificationEventEntity.toDomain() = NotificationEvent(id, notificationFingerprint, notificationKey, sourcePackage, postedAt, receivedAt, linkedTransactionId, processingStatus)
@@ -76,5 +80,5 @@ fun DuplicateEvent.toEntity() = DuplicateEventEntity(id, existingTransactionId, 
 fun CategoryEntity.toDomain() = Category(id, name, icon, categoryType, isDefault, sortOrder)
 fun Category.toEntity() = CategoryEntity(id, name, icon, type, isDefault, sortOrder)
 
-fun MerchantRuleEntity.toDomain() = MerchantRule(id, merchantPattern, categoryId, userDefined, updatedAt)
-fun MerchantRule.toEntity() = MerchantRuleEntity(id, merchantPattern, categoryId, userDefined, updatedAt)
+fun MerchantRuleEntity.toDomain() = MerchantRule(id, merchantPattern, categoryId, userDefined, updatedAt, displayName)
+fun MerchantRule.toEntity() = MerchantRuleEntity(id, merchantPattern, categoryId, userDefined, updatedAt, displayName)

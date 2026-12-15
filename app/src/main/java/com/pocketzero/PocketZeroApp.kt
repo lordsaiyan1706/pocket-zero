@@ -30,6 +30,7 @@ class PocketZeroApp : Application(), Configuration.Provider {
         scope.launch {
             categories.seedDefaults()
             runCatching { maintenance.recheckCaptures() }
+            runCatching { maintenance.enrichHistory() }
         }
         RetentionWorker.schedule(this)
     }

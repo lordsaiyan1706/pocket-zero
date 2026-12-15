@@ -107,6 +107,17 @@ interface TransactionDao {
     @Query("UPDATE transactions SET categoryId = :categoryId, updatedAt = :now WHERE merchantKey = :merchantKey AND isManuallyAdded = 0 AND id != :exceptId AND categoryId = :fromCategory")
     suspend fun recategorizeMerchant(merchantKey: String, fromCategory: String, categoryId: String, exceptId: String, now: Long): Int
 
+    /** Earlier automatic payments to the same UPI ID follow a category correction. */
+    @Query("UPDATE transactions SET categoryId = :categoryId, updatedAt = :now WHERE counterpartyVpa = :vpa AND isManuallyAdded = 0 AND id != :exceptId AND categoryId = :fromCategory")
+    suspend fun recategorizeVpa(vpa: String, fromCategory: String, categoryId: String, exceptId: String, now: Long): Int
+
+    /** Earlier automatic payments to the same UPI ID, still under the old name, take the name the user gave. */
+    @Query("UPDATE transactions SET merchant = :merchant, merchantKey = :merchantKey, updatedAt = :now WHERE counterpartyVpa = :vpa AND isManuallyAdded = 0 AND id != :exceptId AND merchant IS :fromMerchant")
+    suspend fun renameVpa(vpa: String, fromMerchant: String?, merchant: String, merchantKey: String?, exceptId: String, now: Long): Int
+
+    @Query("SELECT DISTINCT paymentApp FROM transactions WHERE paymentApp IS NOT NULL ORDER BY paymentApp")
+    fun observePaymentApps(): Flow<List<String>>
+
     @Query("UPDATE transactions SET originalNotificationText = NULL WHERE originalNotificationText IS NOT NULL AND createdAt < :before")
     suspend fun clearRawTextBefore(before: Long): Int
 

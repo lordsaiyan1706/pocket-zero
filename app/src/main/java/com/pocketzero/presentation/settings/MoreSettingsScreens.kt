@@ -1,5 +1,6 @@
 package com.pocketzero.presentation.settings
 
+import com.pocketzero.domain.categorization.Categorizer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -77,12 +78,15 @@ fun IdentityScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(Spacing.sm))
             if (rules.isEmpty()) Text("None yet.", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
             rules.forEach { r ->
+                // A rule learned for a payee's UPI ID reads as the name the user gave it, with the ID beneath.
+                val upi = r.merchantPattern.removePrefix(Categorizer.VPA_PREFIX).takeIf { r.merchantPattern.startsWith(Categorizer.VPA_PREFIX) }
+                val title = if (upi != null) r.displayName ?: upi else r.merchantPattern
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(r.merchantPattern, style = Pz.type.body, color = Pz.colors.primary)
-                        Text((catNames[r.categoryId] ?: r.categoryId).uppercase(), style = Pz.type.label, color = Pz.colors.secondary)
+                        Text(title, style = Pz.type.body, color = Pz.colors.primary)
+                        Text(listOfNotNull(upi?.let { "UPI $it" }, (catNames[r.categoryId] ?: r.categoryId)).joinToString(" · ").uppercase(), style = Pz.type.label, color = Pz.colors.secondary)
                     }
-                    IconAction("close", "Remove rule for ${r.merchantPattern}", { viewModel.deleteRule(r.id) }, color = Pz.colors.secondary)
+                    IconAction("close", "Remove rule for $title", { viewModel.deleteRule(r.id) }, color = Pz.colors.secondary)
                 }
             }
             Spacer(Modifier.height(120.dp))

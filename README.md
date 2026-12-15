@@ -31,6 +31,11 @@ sans fonts, so no font files are bundled.
   An app reporting two equal payments is treated as two payments.
   Uncertain matches are held for review, and every decision is logged.
 - **Offline categorisation.** A built-in merchant map, keyword rules and rules learned from your corrections.
+- **Who, how and with what.** Registered company names and gateway UPI IDs resolve to the brand ("BUNDL TECHNOLOGIES",
+  "swiggy.rzp@hdfcbank" → Swiggy) from a curated list; anything else keeps the name the bank printed. Payment method
+  (UPI, card, …) and the app paid with (Google Pay, PhonePe, …) are kept apart from the category, and the app is only
+  recorded when that app itself reported the payment. Naming or recategorising a UPI payee teaches it for that UPI ID.
+  Activity filters by payment method and by app.
 - **Insights.** Monthly trend, categories, top merchants, daily average, highest day, income versus expenses,
   recurring payments and short factual observations. There is no financial advice.
 - **Splits.** Groups and friends, with equal, exact, percentage or share splits and one or several payers.

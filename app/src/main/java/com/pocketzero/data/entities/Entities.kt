@@ -56,6 +56,10 @@ data class TransactionEntity(
     val notes: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Package of the app the user paid with, when that app reported the payment. */
+    val paymentApp: String? = null,
+    /** The other side's UPI ID, lower case. */
+    val counterpartyVpa: String? = null,
 )
 
 @Entity(
@@ -91,6 +95,7 @@ data class MerchantRuleEntity(
     val categoryId: String,
     val userDefined: Boolean,
     val updatedAt: Long,
+    val displayName: String? = null,
 )
 
 @Entity(

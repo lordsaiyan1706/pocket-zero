@@ -1,12 +1,22 @@
 package com.pocketzero.data.repositories
 
 import androidx.sqlite.db.SimpleSQLiteQuery
+import com.pocketzero.domain.models.PaymentMethod
 
 enum class ActivityKind(val label: String) {
     ALL("All"), EXPENSES("Expenses"), INCOME("Income"), TRANSFERS("Transfers"), REFUNDS("Refunds"),
     /** Group expenses and settlements from Splits (not personal transactions). */
     SHARED("Shared"),
     PENDING("Review");
+}
+
+/** How the money moved, grouped the way people think of it. Kept apart from category and from the app used. */
+enum class MethodFilter(val label: String, val methods: Set<PaymentMethod>) {
+    UPI("UPI", setOf(PaymentMethod.UPI)),
+    CARD("Card", setOf(PaymentMethod.DEBIT_CARD, PaymentMethod.CREDIT_CARD, PaymentMethod.CARD)),
+    BANK("Bank transfer", setOf(PaymentMethod.NET_BANKING, PaymentMethod.BANK_TRANSFER)),
+    WALLET("Wallet", setOf(PaymentMethod.WALLET)),
+    CASH("Cash", setOf(PaymentMethod.ATM, PaymentMethod.CASH)),
 }
 
 data class ActivityFilter(
@@ -17,11 +27,14 @@ data class ActivityFilter(
     val categoryIds: Set<String> = emptySet(),
     val sources: Set<String> = emptySet(),
     val manualOnly: Boolean = false,
+    val methods: Set<MethodFilter> = emptySet(),
+    /** Package names of the payment apps that reported the payment. */
+    val paymentApps: Set<String> = emptySet(),
     val minAmountMinor: Long? = null,
     val maxAmountMinor: Long? = null,
 ) {
     val activeCount: Int
-        get() = listOf(from != null || to != null, categoryIds.isNotEmpty(), sources.isNotEmpty() || manualOnly, minAmountMinor != null || maxAmountMinor != null).count { it }
+        get() = listOf(from != null || to != null, categoryIds.isNotEmpty(), sources.isNotEmpty() || manualOnly, methods.isNotEmpty(), paymentApps.isNotEmpty(), minAmountMinor != null || maxAmountMinor != null).count { it }
 
     /** Builds a parameterised query; user input is never concatenated into SQL. */
     fun toQuery(): SimpleSQLiteQuery {
@@ -55,6 +68,15 @@ data class ActivityFilter(
             }
             if (manualOnly) parts += "isManuallyAdded = 1"
             where += "(" + parts.joinToString(" OR ") + ")"
+        }
+        if (methods.isNotEmpty()) {
+            val names = methods.flatMap { it.methods }.map { it.name }
+            where += "paymentMethod IN (${names.joinToString(",") { "?" }})"
+            args.addAll(names)
+        }
+        if (paymentApps.isNotEmpty()) {
+            where += "paymentApp IN (${paymentApps.joinToString(",") { "?" }})"
+            args.addAll(paymentApps)
         }
         minAmountMinor?.let { where += "amountMinor >= ?"; args += it }
         maxAmountMinor?.let { where += "amountMinor <= ?"; args += it }

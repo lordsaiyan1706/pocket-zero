@@ -56,13 +56,16 @@ data class BackupTransaction(
     val notes: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
+    // Added with the payment app and payee UPI ID (absent in older files).
+    val paymentApp: String? = null,
+    val counterpartyVpa: String? = null,
 )
 
 @Serializable
 data class BackupCategory(val id: String, val name: String, val icon: String, val type: String, val isDefault: Boolean, val sortOrder: Int)
 
 @Serializable
-data class BackupRule(val id: String, val pattern: String, val categoryId: String, val userDefined: Boolean, val updatedAt: Long)
+data class BackupRule(val id: String, val pattern: String, val categoryId: String, val userDefined: Boolean, val updatedAt: Long, val displayName: String? = null)
 
 @Serializable data class BackupPerson(val id: String, val name: String, val phone: String? = null, val email: String? = null, val isMe: Boolean, val archived: Boolean = false, val createdAt: Long, val updatedAt: Long)
 @Serializable data class BackupGroup(val id: String, val name: String, val kind: String, val icon: String, val description: String? = null, val currency: String, val archived: Boolean, val simplifyDebts: Boolean, val deleted: Boolean, val createdAt: Long, val updatedAt: Long)
@@ -110,7 +113,7 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
             exportedAt = System.currentTimeMillis(),
             transactions = db.transactionDao().all().map { it.toBackup() },
             categories = db.categoryDao().all().map { BackupCategory(it.id, it.name, it.icon, it.categoryType.name, it.isDefault, it.sortOrder) },
-            merchantRules = db.merchantRuleDao().all().map { BackupRule(it.id, it.merchantPattern, it.categoryId, it.userDefined, it.updatedAt) },
+            merchantRules = db.merchantRuleDao().all().map { BackupRule(it.id, it.merchantPattern, it.categoryId, it.userDefined, it.updatedAt, it.displayName) },
             people = db.splitDao().allPeople().map { BackupPerson(it.id, it.name, it.phone, it.email, it.isMe, it.archived, it.createdAt, it.updatedAt) },
             groups = db.splitDao().allGroups().map { BackupGroup(it.id, it.name, it.kind.name, it.icon, it.description, it.currency, it.archived, it.simplifyDebts, it.deleted, it.createdAt, it.updatedAt) },
             members = db.splitDao().allMembers().map { BackupMember(it.groupId, it.personId, it.joinedAt, it.removedAt) },
@@ -164,7 +167,7 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
             db.categoryDao().upsert(file.categories.map {
                 CategoryEntity(it.id, it.name, it.icon, enumOr(it.type, CategoryType.EXPENSE), it.isDefault, it.sortOrder)
             })
-            db.merchantRuleDao().upsertAll(file.merchantRules.map { MerchantRuleEntity(it.id, it.pattern, it.categoryId, it.userDefined, it.updatedAt) })
+            db.merchantRuleDao().upsertAll(file.merchantRules.map { MerchantRuleEntity(it.id, it.pattern, it.categoryId, it.userDefined, it.updatedAt, it.displayName) })
             db.transactionDao().upsertAll(file.transactions.map { it.toEntity() })
             restoreSplits(file)
         }
@@ -205,7 +208,7 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
     private fun TransactionEntity.toBackup() = BackupTransaction(
         id, amountMinor, currency, merchant, merchantKey, categoryId, transactionType.name, paymentMethod.name, transactionTime, timeSource.name,
         transactionReference, accountHint, sourcePackage, sourceSender, sourceType.name, confidenceScore, isManuallyAdded, isVerified, reviewStatus.name,
-        isRecurring, linkedTransactionId, notes, createdAt, updatedAt,
+        isRecurring, linkedTransactionId, notes, createdAt, updatedAt, paymentApp, counterpartyVpa,
     )
 
     private fun BackupTransaction.toEntity() = TransactionEntity(
@@ -215,7 +218,7 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
         accountHint = accountHint, sourcePackage = sourcePackage, sourceSender = sourceSender, sourceType = enumOr(sourceType, SourceType.UNKNOWN),
         originalNotificationText = null, confidenceScore = confidence, isManuallyAdded = isManual, isVerified = isVerified,
         reviewStatus = enumOr(reviewStatus, ReviewStatus.NEEDS_REVIEW), isRecurring = isRecurring, linkedTransactionId = linkedTransactionId,
-        notes = notes, createdAt = createdAt, updatedAt = updatedAt,
+        notes = notes, createdAt = createdAt, updatedAt = updatedAt, paymentApp = paymentApp, counterpartyVpa = counterpartyVpa,
     )
 
     private inline fun <reified E : Enum<E>> enumOr(name: String, default: E): E = enumValues<E>().firstOrNull { it.name == name } ?: default

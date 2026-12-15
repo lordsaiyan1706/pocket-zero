@@ -83,6 +83,8 @@ data class TransactionCandidate(
     val fingerprint: String,
     val notificationKey: String?,
     val categoryId: String? = null,
+    val paymentApp: String? = null,
+    val counterpartyVpa: String? = null,
 ) {
     val reporterId: String get() = Reporter.id(sourcePackage, sourceSender)
 }
@@ -114,6 +116,10 @@ data class Transaction(
     val notes: String?,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Package of the app the user paid with (Google Pay, PhonePe…), only when that app reported this payment. */
+    val paymentApp: String? = null,
+    /** The other side's UPI ID, when the message showed it (lower case). */
+    val counterpartyVpa: String? = null,
 ) {
     val reporterId: String? get() = sourcePackage?.let { Reporter.id(it, sourceSender) }
 }
@@ -141,10 +147,13 @@ data class Category(
 
 data class MerchantRule(
     val id: String,
+    /** A merchant key, or "vpa:<upi id>" for a rule learned from a UPI ID. */
     val merchantPattern: String,
     val categoryId: String,
     val userDefined: Boolean,
     val updatedAt: Long,
+    /** Merchant name the user gave payments matching this rule (UPI ID rules). */
+    val displayName: String? = null,
 )
 
 data class DuplicateEvent(

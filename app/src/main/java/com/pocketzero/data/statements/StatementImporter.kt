@@ -8,6 +8,7 @@ import com.pocketzero.data.preferences.SettingsRepository
 import com.pocketzero.domain.categorization.Categorizer
 import com.pocketzero.domain.categorization.CategoryIds
 import com.pocketzero.domain.categorization.MerchantNormalizer
+import com.pocketzero.domain.categorization.MerchantResolver
 import com.pocketzero.domain.classification.TransactionClassifier
 import com.pocketzero.domain.models.Direction
 import com.pocketzero.domain.models.ParsedTransaction
@@ -79,11 +80,16 @@ class StatementImporter @Inject constructor(
             val type = if (direction == Direction.DEBIT && classified == TransactionType.EXPENSE && cardBill.containsMatchIn(row.narration)) {
                 TransactionType.CREDIT_CARD_PAYMENT
             } else classified
+            val vpa = details.vpa?.lowercase()?.takeIf { type != TransactionType.CASH_WITHDRAWAL }
+            val learnedName = vpa?.let { v -> rules.firstOrNull { it.userDefined && it.merchantPattern == Categorizer.vpaPattern(v) }?.displayName }
+            val merchant = learnedName ?: MerchantResolver.resolve(details.merchant, vpa).takeIf { type != TransactionType.CASH_WITHDRAWAL } ?: details.merchant
+            val learnedCategory = vpa?.let { v -> rules.firstOrNull { it.userDefined && it.merchantPattern == Categorizer.vpaPattern(v) }?.categoryId }
             val category = when {
+                learnedCategory != null && s.autoCategorize -> learnedCategory
                 type == TransactionType.TRANSFER || type == TransactionType.CREDIT_CARD_PAYMENT -> CategoryIds.TRANSFERS
                 type == TransactionType.CASH_WITHDRAWAL -> CategoryIds.CASH
                 !s.autoCategorize -> if (direction == Direction.CREDIT) CategoryIds.INCOME else CategoryIds.OTHERS
-                else -> details.merchant?.let { categorizer.suggest(it, rules) }
+                else -> merchant?.let { categorizer.suggest(it, rules) }
                     ?: categorizer.suggest(row.narration, rules)
                     ?: if (direction == Direction.CREDIT) CategoryIds.INCOME else CategoryIds.OTHERS
             }
@@ -95,8 +101,8 @@ class StatementImporter @Inject constructor(
                 id = "stmt-" + sha256("$key#$occurrence").take(24),
                 amountMinor = row.amountMinor,
                 currency = s.currency,
-                merchant = details.merchant,
-                merchantKey = MerchantNormalizer.key(details.merchant),
+                merchant = merchant,
+                merchantKey = MerchantNormalizer.key(merchant),
                 categoryId = category,
                 type = type,
                 paymentMethod = details.method,
@@ -109,6 +115,7 @@ class StatementImporter @Inject constructor(
                 sourceType = SourceType.STATEMENT,
                 originalText = row.narration.takeIf { s.storeRawText && it.isNotEmpty() },
                 confidence = 1.0,
+                counterpartyVpa = vpa,
                 isManual = false,
                 isVerified = true,
                 reviewStatus = ReviewStatus.CONFIRMED,

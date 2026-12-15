@@ -5,7 +5,7 @@ import com.pocketzero.domain.models.TransactionType
 
 /**
  * Offline categorisation. Priority:
- * 1. User-defined merchant rules (learned from corrections).
+ * 1. User-defined rules (learned from corrections): the payee's UPI ID first, then the merchant.
  * 2. Type-driven categories (income, transfers, cash).
  * 3. Non-user merchant rules stored in the database.
  * 4. Built-in merchant map.
@@ -13,12 +13,26 @@ import com.pocketzero.domain.models.TransactionType
  * 6. Others.
  */
 class Categorizer {
+    companion object {
+        const val VPA_PREFIX = "vpa:"
+
+        /** Rule pattern for a payee's UPI ID, so a correction follows that payee whatever name the bank prints. */
+        fun vpaPattern(vpa: String) = VPA_PREFIX + vpa.trim().lowercase()
+    }
+
     fun categorize(
         type: TransactionType,
         merchantKey: String?,
         text: String?,
         rules: List<MerchantRule>,
+        vpa: String? = null,
     ): String {
+        if (vpa != null) {
+            // A rule that only names the payee may carry Income or Transfers; those stay type-driven.
+            rules.firstOrNull { it.userDefined && it.merchantPattern == vpaPattern(vpa) }
+                ?.categoryId?.takeUnless { it == CategoryIds.INCOME || it == CategoryIds.TRANSFERS }
+                ?.let { return it }
+        }
         if (merchantKey != null) {
             matchRule(merchantKey, rules.filter { it.userDefined })?.let { return it }
         }
@@ -47,6 +61,7 @@ class Categorizer {
     }
 
     private fun matchRule(key: String, rules: List<MerchantRule>): String? {
+        @Suppress("NAME_SHADOWING") val rules = rules.filterNot { it.merchantPattern.startsWith(VPA_PREFIX) }
         rules.firstOrNull { it.merchantPattern == key }?.let { return it.categoryId }
         return rules
             .filter { it.merchantPattern.length >= 3 && containsWord(key, it.merchantPattern) }

@@ -303,6 +303,8 @@ internal fun PrintedSummary(tx: Transaction) {
         add("Date" to Formatters.fullDate(tx.occurredAt))
         if (tx.timeSource != TimeSource.PARSED_DATE_ONLY) add("Time" to Formatters.time(tx.occurredAt))
         add("Paid via" to tx.paymentMethod.label)
+        tx.paymentApp?.let { add("Paid with" to com.pocketzero.domain.categorization.PaymentApps.displayName(it)) }
+        tx.counterpartyVpa?.let { add("UPI ID" to it) }
         tx.accountHint?.let { add("Account" to "XXXX $it") }
         tx.reference?.let { add("Ref" to it) }
         add("Source" to if (tx.isManual) "Added manually" else SourceRegistry.displayName(tx.sourcePackage))

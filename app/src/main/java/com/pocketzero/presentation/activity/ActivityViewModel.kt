@@ -1,5 +1,6 @@
 package com.pocketzero.presentation.activity
 
+import com.pocketzero.data.repositories.MethodFilter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -70,6 +71,9 @@ class ActivityViewModel @Inject constructor(
     val categories: StateFlow<List<Category>> = categories.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sources: StateFlow<List<String>> = repo.observeSourceCounts()
         .map { list -> list.mapNotNull { it.sourcePackage } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val paymentApps: StateFlow<List<String>> = repo.observePaymentApps()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val items: Flow<PagingData<ActivityItem>> = _controls
@@ -148,6 +152,16 @@ class ActivityViewModel @Inject constructor(
     fun toggleSource(pkg: String) = _controls.update {
         val set = it.filter.sources
         it.copy(filter = it.filter.copy(sources = if (pkg in set) set - pkg else set + pkg))
+    }
+
+    fun toggleMethod(m: MethodFilter) = _controls.update {
+        val set = it.filter.methods
+        it.copy(filter = it.filter.copy(methods = if (m in set) set - m else set + m))
+    }
+
+    fun togglePaymentApp(pkg: String) = _controls.update {
+        val set = it.filter.paymentApps
+        it.copy(filter = it.filter.copy(paymentApps = if (pkg in set) set - pkg else set + pkg))
     }
 
     fun toggleManual() = _controls.update { it.copy(filter = it.filter.copy(manualOnly = !it.filter.manualOnly)) }
