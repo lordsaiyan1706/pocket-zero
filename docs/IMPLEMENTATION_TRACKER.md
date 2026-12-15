@@ -1,0 +1,142 @@
+# Implementation tracker: financial intelligence engine
+
+This tracker records the status of each phase of the engine brief. Each entry has one of these statuses:
+
+- **Completed**: built and tested.
+- **Partially completed**: the part described is done.
+- **Not implemented**
+- **Blocked**
+- **Requires external configuration**
+
+Phases follow the brief's order. When work resumes in a later session, it starts at the first item that is not
+completed in the highest-priority phase.
+
+The earlier UI stages are recorded at the end.
+
+## Phase 1: Audit — Completed
+
+See [ENGINE_AUDIT.md](ENGINE_AUDIT.md) for the audit, the target architecture, the policy decisions and the schema
+changes.
+
+## Phase 2: Ledger and accounting semantics — Completed
+
+The work is in commit `d08e751`. That commit went in under the previous commit's message, "Category colours, brand
+marks and payment-app badges", but its contents are the Phase 2 work.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Types for investment, investment proceeds, loan received and income reversed | Completed | Classifier rules, labels, filters, de-duplication direction, and the Investments and EMI & Loans categories. |
+| Loan disbursal detection that does not let loan offers through | Completed | A disbursal is accepted only in the past tense, into a masked account, with no offer wording. Tests are in `LedgerSemanticsTest`. |
+| Central spending rules built from settings | Completed | `AppSettings.spendingRules()`, used by Home, Insights and the merchant pages. |
+| Count investments setting | Completed | Settings → Processing. Off by default. |
+| Payments to people filed under Transfers are not spending | Completed | Scenario 2. |
+| Consolidated cash flow (in, out, net) | Completed | `SpendingRules.cashFlow`, shown in Insights → Income vs expenses. |
+| Income net of reversals | Completed | Scenario 30. |
+| Gross vs net and matched vs unlinked refunds | Completed | Shown in Insights. |
+| A refund restates its purchase's period | Completed | Scenario 27. |
+| Estimated balance includes the new types | Completed | `observeNetFlowSince`. |
+| Accounting scenario suite and report | Completed | `AccountingScenariosTest`: 38 of 38 pass. See [ACCOUNTING_SCENARIOS.md](ACCOUNTING_SCENARIOS.md). |
+
+## Phase 3: Observations, duplicate detection and reconciliation — Partially completed
+
+| Feature | Status | Notes |
+|---|---|---|
+| Observation log separate from the ledger | Completed (pre-existing) | `notification_events`. |
+| Same message, same reference and cross-source de-duplication | Completed (pre-existing) | Scenarios 16 and 17. |
+| Probable duplicates and suspected self-transfers held for review | Completed (pre-existing) | |
+| Failed and pending messages never posted | Completed | Scenarios 10 and 18. |
+| Pending message promoted to posted | Not implemented | Pending messages are ignored, and the success message posts once. Linking the pending observation to the posted entry would add an audit trail but would not change any totals. |
+| General relationship table (refund, reversal, transfer pair, card settlement, split) | Not implemented | Today these links are `linkedTransactionId`, `duplicate_events` and the split tables. |
+| Unlinked-refund review queue | Not implemented | Unlinked refunds are counted and shown in Insights. A dedicated review list is next. |
+| Transfer pair matching across two own accounts | Partially completed | Both sides are classified as transfers using the self-transfer wording and the user's account suffixes. The two sides are not yet linked to each other. |
+
+## Phase 4: Merchant intelligence — Partially completed
+
+| Feature | Status | Notes |
+|---|---|---|
+| Merchant resolver (brand from name or UPI ID evidence) | Completed (pre-existing, Stage 2) | |
+| Payee UPI ID learning (name and category) | Completed (pre-existing, Stage 2) | |
+| Merchant aliases table and user merge/split of merchants | Not implemented | |
+
+## Phase 5: Hybrid categorisation and user learning — Completed
+
+| Feature | Status | Notes |
+|---|---|---|
+| Staged categoriser with stored decision and explanation | Completed | `DecisionMethod`, `decisionMethod` and `decisionDetail`. |
+| "Why this category?" and "how it counts" on the detail screen | Completed | `Explanations`. |
+| User corrections are never overwritten | Completed | The `userEdited` flag is respected by bulk learning, enrichment, re-checks, card bill rules and duplicate enrichment. Tested in `CorrectionsTest`. |
+| Edit history (audit trail) | Completed | The `transaction_history` table, shown as "Changes" on the detail screen. |
+| Migration 3 → 4 with a test | Completed | Additive only. |
+| Optional model hook | Completed | `CategoryModel`. It is never consulted ahead of the user's rules, is used only above its threshold, and no model ships. |
+
+## Phase 6: Lifecycle and refunds — Partially completed
+
+| Feature | Status | Notes |
+|---|---|---|
+| Automatic refund and reversal linking | Completed (pre-existing) | Scenarios 7, 8 and 9. |
+| Partial and multiple refunds against one purchase | Completed | Net spending can't go below zero for the period. |
+| Refund in a later period | Completed | Scenario 27. |
+| Pending → posted lifecycle states on entries | Not implemented | See Phase 3. |
+
+## Phase 7: Central aggregation — Completed
+
+All screens use `InsightsCalculator` with `AppSettings.spendingRules()`. The splits adjustment, which counts only your
+share, runs before aggregation (`PersonalAccounting`).
+
+## Phase 8: Recurring — Partially completed
+
+| Feature | Status | Notes |
+|---|---|---|
+| Recurring detection for spending | Completed (pre-existing) | |
+| Recurring investments (SIPs) and EMIs as series | Not implemented | The detector looks at expenses only. EMIs are expenses, so they are covered. SIPs are investments, so they are not. |
+
+## Phase 9: Insights and calendar — Completed
+
+The spending calendar is from Stage 3. Cash flow, investments and refund matching were added in Phase 2.
+
+## Phase 10: Optional ML extension — Partially completed
+
+The interface and its precedence rules are complete and tested. Nothing is bundled: the base app is fully functional
+without a model, and there is no download or extension manager. Shipping a model would need a training dataset that
+Pocket Zero may legally use. This needs **external configuration**.
+
+## Phase 11: Chatbot context — Not implemented
+
+This phase depends on a reliable ledger, which Phases 2 to 7 now provide. The planned design is local tool functions
+(totals for a period, a category or a merchant, the explanation for an entry) over `InsightsCalculator`, so the
+assistant never computes money itself. Any language model would need either network access (which the app does not
+have) or an on-device model. Either choice is a product decision: **requires external configuration**.
+
+## Phase 12: Credit-card intelligence — Partially completed
+
+| Feature | Status | Notes |
+|---|---|---|
+| Card bill detection, payee rules and the count-bills policy | Completed (pre-existing) | Scenarios 6, 28 and 32. |
+| Card liability and outstanding balance per card | Not implemented | Needs the accounts table. |
+| Card recommendations | Not implemented | Needs card reward data that Pocket Zero may use. **Requires external configuration.** |
+
+## Phase 13: Performance, security and release — Partially completed
+
+| Feature | Status | Notes |
+|---|---|---|
+| No network permission, no cloud backup, logs without content | Completed (pre-existing) | See [PRIVACY_AND_SECURITY.md](PRIVACY_AND_SECURITY.md). |
+| Encrypted backups | Completed (pre-existing) | |
+| Database encryption at rest (SQLCipher) | Not implemented | This would add a dependency and a key-management decision. The app relies on Android's file-based encryption and app sandbox today. |
+| Aggregation benchmark (10k+ entries) | Not implemented | |
+| Play Permissions Declaration (SMS) | Requires external configuration | The developer submits it in Play Console. |
+
+## Accounts and balances — Not implemented
+
+An `accounts` table (bank account, card, wallet, cash) would hold balances reported in messages, link each entry to
+its account, and allow per-account and liability views. The ledger and categories don't depend on it. It is the
+largest remaining piece.
+
+## Earlier UI stages
+
+| Stage | Status |
+|---|---|
+| 1 SMS | Completed |
+| 2 Smarter transactions | Completed (`9eefaa2`) |
+| 3 Spending calendar | Completed (`33616e1`) |
+| 4 Category colours and marks | Completed (`51df4a3`) |
+| 5 Tactility and motion | Not implemented: paused for the engine work |

@@ -88,6 +88,7 @@ fun DetailScreen(
     onSettle: (String) -> Unit = {},
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
+    val history by viewModel.history.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var pickCategory by remember { mutableStateOf(false) }
@@ -117,6 +118,7 @@ fun DetailScreen(
                 ThinDivider()
                 SettingRow("Type", value = typeLabel(tx.type), onClick = { pickType = true })
                 SettingRow("Category", value = CategoryVisuals.name(tx.categoryId, s.categories), onClick = { pickCategory = true })
+                WhyThis(tx, CategoryVisuals.name(tx.categoryId, s.categories))
                 SettingRow(
                     "Source",
                     subtitle = when {
@@ -206,6 +208,21 @@ fun DetailScreen(
                     }
                 }
             }
+            if (history.isNotEmpty()) {
+                item { SectionLabel("Changes", Modifier.padding(start = Spacing.screen, top = Spacing.lg, bottom = Spacing.sm)) }
+                items(history.take(20), key = { "h" + it.field + it.changedAt + it.newValue }) { e ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 4.dp)) {
+                        Text(
+                            com.pocketzero.domain.ledger.Explanations.change(
+                                e, { CategoryVisuals.name(it, s.categories) }, { Formatters.money(it, tx.currency) }, { Formatters.fullDate(it) },
+                            ),
+                            style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(Spacing.sm))
+                        Text(Formatters.fullDate(e.changedAt), style = Pz.type.bodySmall, color = Pz.colors.tertiary)
+                    }
+                }
+            }
             if (s.sameMerchant.isNotEmpty()) {
                 item { SectionLabel("More from ${tx.title()}", Modifier.padding(start = Spacing.screen, top = Spacing.lg)) }
                 items(s.sameMerchant.take(8), key = { "m" + it.id }) { m -> TransactionRow(m, s.categories, { onOpenTransaction(m.id) }, showDate = true) }
@@ -274,6 +291,15 @@ fun DetailScreen(
                 if (tx.linkedTransactionId != null) SecondaryButton("Remove link", { viewModel.linkRefund(null); pickRefund = false }, Modifier.fillMaxWidth().padding(Spacing.screen))
             }
         }
+    }
+}
+
+/** "Why this category?" and how the entry counts, from what was stored when it was decided. */
+@Composable
+internal fun WhyThis(tx: Transaction, categoryName: String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(bottom = Spacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(com.pocketzero.domain.ledger.Explanations.category(tx, categoryName), style = Pz.type.bodySmall, color = Pz.colors.secondary)
+        Text(com.pocketzero.domain.ledger.Explanations.counting(tx), style = Pz.type.bodySmall, color = Pz.colors.tertiary)
     }
 }
 

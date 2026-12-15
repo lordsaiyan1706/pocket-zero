@@ -182,7 +182,12 @@ class TransactionProcessor(
             detector.evaluate(candidate, refKnown, known, settings.duplicateWindowMinutes)
         }
 
-        val categoryId = if (settings.autoCategorize) categorizer.categorize(type, merchantKey, text, rules, vpa) else defaultCategory(type)
+        val decision = if (settings.autoCategorize) categorizer.decide(type, merchantKey, text, rules, vpa)
+        else com.pocketzero.domain.categorization.CategoryDecision(
+            defaultCategory(type),
+            if (Categorizer.typeCategory(type) != null) com.pocketzero.domain.categorization.DecisionMethod.TRANSACTION_TYPE else com.pocketzero.domain.categorization.DecisionMethod.FALLBACK,
+        )
+        val categoryId = decision.categoryId
 
         when (verdict) {
             is DuplicateVerdict.Duplicate -> {
@@ -197,7 +202,7 @@ class TransactionProcessor(
                 return ProcessingResult(ProcessingStatus.MERGED_DUPLICATE, merged, candidate, verdict.existing, verdict.reason, parsed.parserId)
             }
             is DuplicateVerdict.Probable -> {
-                val tx = toTransaction(candidate, categoryId, ReviewStatus.SUGGESTED, linked = null, now)
+                val tx = toTransaction(candidate, categoryId, ReviewStatus.SUGGESTED, linked = null, now).explained(decision)
                 if (!dryRun) {
                     store.insertTransaction(tx)
                     store.insertDuplicateEvent(
@@ -219,7 +224,7 @@ class TransactionProcessor(
         val suspectedTransfer = detector.suspectSelfTransfer(candidate, nearbyForTransfer, settings.duplicateWindowMinutes)
         if (suspectedTransfer != null && status == ReviewStatus.CONFIRMED) status = ReviewStatus.NEEDS_REVIEW
 
-        val tx = toTransaction(candidate, categoryId, status, linked?.id, now)
+        val tx = toTransaction(candidate, categoryId, status, linked?.id, now).explained(decision)
         val resultStatus = if (status == ReviewStatus.SUGGESTED) ProcessingStatus.SUGGESTED_LOW_CONFIDENCE else ProcessingStatus.RECORDED
         if (!dryRun) {
             store.insertTransaction(tx)
@@ -275,9 +280,10 @@ class TransactionProcessor(
     private fun enrich(existing: Transaction, c: TransactionCandidate, rules: List<com.pocketzero.domain.models.MerchantRule>, now: Long): Transaction {
         val merchant = existing.merchant ?: c.merchant
         val merchantKey = existing.merchantKey ?: c.merchantKey
-        val category = if (existing.categoryId == CategoryIds.OTHERS && existing.merchantKey == null && merchantKey != null) {
-            categorizer.categorize(existing.type, merchantKey, null, rules)
-        } else existing.categoryId
+        val decision = if (!existing.userEdited && existing.categoryId == CategoryIds.OTHERS && existing.merchantKey == null && merchantKey != null) {
+            categorizer.decide(existing.type, merchantKey, null, rules)
+        } else null
+        val category = decision?.categoryId ?: existing.categoryId
         val status = when {
             existing.reviewStatus == ReviewStatus.NEEDS_REVIEW && c.confidenceLevel != com.pocketzero.domain.models.ConfidenceLevel.LOW -> ReviewStatus.CONFIRMED
             else -> existing.reviewStatus
@@ -295,7 +301,7 @@ class TransactionProcessor(
             confidence = maxOf(existing.confidence, c.confidence),
             reviewStatus = status,
             isVerified = existing.isVerified || status == ReviewStatus.CONFIRMED,
-        )
+        ).let { if (decision != null && decision.categoryId != existing.categoryId) it.explained(decision) else it }
         return if (updated == existing) existing else updated.copy(updatedAt = now)
     }
 
@@ -322,6 +328,9 @@ class TransactionProcessor(
         }
         return null
     }
+
+    private fun Transaction.explained(d: com.pocketzero.domain.categorization.CategoryDecision) =
+        copy(decisionMethod = d.method.name, decisionDetail = d.matched)
 
     private fun defaultCategory(type: TransactionType) = Categorizer.typeCategory(type) ?: CategoryIds.OTHERS
 

@@ -37,6 +37,7 @@ import com.pocketzero.data.entities.SplitGroupEntity
         ExpensePayerEntity::class,
         ExpenseShareEntity::class,
         SettlementEntity::class,
+        com.pocketzero.data.entities.TransactionHistoryEntity::class,
     ],
     version = PocketZeroDatabase.VERSION,
     exportSchema = true,
@@ -51,13 +52,13 @@ abstract class PocketZeroDatabase : RoomDatabase() {
     abstract fun splitDao(): SplitDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val NAME = "pocketzero.db"
 
         /**
          * Explicit migrations only: destructive fallback is never enabled, so an upgrade can never silently wipe
          * the user's ledger. Add `Migration(n, n + 1)` objects here and a test in DatabaseMigrationTest.
          */
-        val MIGRATIONS: Array<Migration> = arrayOf(Migrations.MIGRATION_1_2, Migrations.MIGRATION_2_3)
+        val MIGRATIONS: Array<Migration> = arrayOf(Migrations.MIGRATION_1_2, Migrations.MIGRATION_2_3, Migrations.MIGRATION_3_4)
     }
 }

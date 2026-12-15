@@ -46,6 +46,7 @@ class DataMaintenance @Inject constructor(
         var moved = 0
         db.withTransaction {
             db.transactionDao().autoCapturesWithText().forEach { t ->
+                if (t.userEdited) return@forEach // the user has already looked at it
                 val text = t.originalNotificationText ?: return@forEach
                 if (TransactionDetector.detect(text) != TransactionDetector.Outcome.TRANSACTION) {
                     db.transactionDao().update(t.copy(reviewStatus = ReviewStatus.SUGGESTED, isVerified = false, updatedAt = now))
@@ -72,7 +73,7 @@ class DataMaintenance @Inject constructor(
                 .mapValues { (_, events) -> events.firstNotNullOfOrNull { PaymentApps.fromPackage(it.incomingSource?.substringBefore('#')) } }
             val rules = db.merchantRuleDao().all().map { it.toDomain() }
             val categorizer = Categorizer()
-            db.transactionDao().all().filter { !it.isManuallyAdded }.forEach { t ->
+            db.transactionDao().all().filter { !it.isManuallyAdded && !it.userEdited }.forEach { t ->
                 val cash = t.transactionType == TransactionType.CASH_WITHDRAWAL
                 val app = t.paymentApp ?: PaymentApps.fromPackage(t.sourcePackage) ?: reportedBy[t.id]
                 val vpa = t.counterpartyVpa ?: t.originalNotificationText?.takeUnless { cash }?.let(VpaExtractor::extract)

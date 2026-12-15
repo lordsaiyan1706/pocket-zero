@@ -106,11 +106,10 @@ class EntryViewModel @Inject constructor(
     }
 
     fun setType(type: TransactionType) = _state.update { s ->
-        val category = if (s.categoryChosenByUser) s.categoryId else when (type) {
-            TransactionType.INCOME -> CategoryIds.INCOME
-            TransactionType.TRANSFER -> CategoryIds.TRANSFERS
-            else -> if (s.categoryId == CategoryIds.INCOME || s.categoryId == CategoryIds.TRANSFERS) CategoryIds.OTHERS else s.categoryId
-        }
+        val implied = setOf(CategoryIds.INCOME, CategoryIds.TRANSFERS, CategoryIds.CASH, CategoryIds.INVESTMENTS)
+        val category = if (s.categoryChosenByUser) s.categoryId
+        else com.pocketzero.domain.categorization.Categorizer.typeCategory(type)
+            ?: if (s.categoryId in implied) CategoryIds.OTHERS else s.categoryId
         s.copy(type = type, categoryId = category)
     }
 

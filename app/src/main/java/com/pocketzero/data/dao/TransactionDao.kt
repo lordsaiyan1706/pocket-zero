@@ -104,15 +104,16 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY transactionTime ASC")
     suspend fun all(): List<TransactionEntity>
 
-    @Query("UPDATE transactions SET categoryId = :categoryId, updatedAt = :now WHERE merchantKey = :merchantKey AND isManuallyAdded = 0 AND id != :exceptId AND categoryId = :fromCategory")
+    /** Earlier automatic entries from the same merchant follow a category correction, except ones the user set themself. */
+    @Query("UPDATE transactions SET categoryId = :categoryId, decisionMethod = 'USER_MERCHANT_RULE', decisionDetail = :merchantKey, updatedAt = :now WHERE merchantKey = :merchantKey AND isManuallyAdded = 0 AND userEdited = 0 AND id != :exceptId AND categoryId = :fromCategory")
     suspend fun recategorizeMerchant(merchantKey: String, fromCategory: String, categoryId: String, exceptId: String, now: Long): Int
 
     /** Earlier automatic payments to the same UPI ID follow a category correction. */
-    @Query("UPDATE transactions SET categoryId = :categoryId, updatedAt = :now WHERE counterpartyVpa = :vpa AND isManuallyAdded = 0 AND id != :exceptId AND categoryId = :fromCategory")
+    @Query("UPDATE transactions SET categoryId = :categoryId, decisionMethod = 'USER_UPI_RULE', decisionDetail = :vpa, updatedAt = :now WHERE counterpartyVpa = :vpa AND isManuallyAdded = 0 AND userEdited = 0 AND id != :exceptId AND categoryId = :fromCategory")
     suspend fun recategorizeVpa(vpa: String, fromCategory: String, categoryId: String, exceptId: String, now: Long): Int
 
     /** Earlier automatic payments to the same UPI ID, still under the old name, take the name the user gave. */
-    @Query("UPDATE transactions SET merchant = :merchant, merchantKey = :merchantKey, updatedAt = :now WHERE counterpartyVpa = :vpa AND isManuallyAdded = 0 AND id != :exceptId AND merchant IS :fromMerchant")
+    @Query("UPDATE transactions SET merchant = :merchant, merchantKey = :merchantKey, updatedAt = :now WHERE counterpartyVpa = :vpa AND isManuallyAdded = 0 AND userEdited = 0 AND id != :exceptId AND merchant IS :fromMerchant")
     suspend fun renameVpa(vpa: String, fromMerchant: String?, merchant: String, merchantKey: String?, exceptId: String, now: Long): Int
 
     @Query("SELECT DISTINCT paymentApp FROM transactions WHERE paymentApp IS NOT NULL ORDER BY paymentApp")
@@ -140,4 +141,10 @@ interface TransactionDao {
             "FROM transactions WHERE reviewStatus != 'SUGGESTED' AND currency = :currency AND transactionTime >= :since",
     )
     fun observeNetFlowSince(currency: String, since: Long): Flow<Long>
+
+    @androidx.room.Insert
+    suspend fun insertHistory(entries: List<com.pocketzero.data.entities.TransactionHistoryEntity>)
+
+    @Query("SELECT * FROM transaction_history WHERE transactionId = :id ORDER BY changedAt DESC")
+    fun observeHistory(id: String): Flow<List<com.pocketzero.data.entities.TransactionHistoryEntity>>
 }

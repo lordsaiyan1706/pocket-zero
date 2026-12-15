@@ -168,7 +168,8 @@ class StatementImporter @Inject constructor(
     }
 
     private fun directionFits(type: TransactionType, credit: Boolean): Boolean = when (type) {
-        TransactionType.INCOME, TransactionType.REFUND, TransactionType.REVERSAL -> credit
+        TransactionType.INCOME, TransactionType.REFUND, TransactionType.REVERSAL,
+        TransactionType.INVESTMENT_RETURN, TransactionType.LOAN_DISBURSEMENT -> credit
         TransactionType.TRANSFER, TransactionType.UNKNOWN -> true
         else -> !credit
     }

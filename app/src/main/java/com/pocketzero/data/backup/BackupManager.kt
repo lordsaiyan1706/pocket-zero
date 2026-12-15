@@ -59,6 +59,10 @@ data class BackupTransaction(
     // Added with the payment app and payee UPI ID (absent in older files).
     val paymentApp: String? = null,
     val counterpartyVpa: String? = null,
+    // Added with user corrections and category explanations.
+    val userEdited: Boolean = false,
+    val decisionMethod: String? = null,
+    val decisionDetail: String? = null,
 )
 
 @Serializable
@@ -208,7 +212,7 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
     private fun TransactionEntity.toBackup() = BackupTransaction(
         id, amountMinor, currency, merchant, merchantKey, categoryId, transactionType.name, paymentMethod.name, transactionTime, timeSource.name,
         transactionReference, accountHint, sourcePackage, sourceSender, sourceType.name, confidenceScore, isManuallyAdded, isVerified, reviewStatus.name,
-        isRecurring, linkedTransactionId, notes, createdAt, updatedAt, paymentApp, counterpartyVpa,
+        isRecurring, linkedTransactionId, notes, createdAt, updatedAt, paymentApp, counterpartyVpa, userEdited, decisionMethod, decisionDetail,
     )
 
     private fun BackupTransaction.toEntity() = TransactionEntity(
@@ -219,6 +223,7 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
         originalNotificationText = null, confidenceScore = confidence, isManuallyAdded = isManual, isVerified = isVerified,
         reviewStatus = enumOr(reviewStatus, ReviewStatus.NEEDS_REVIEW), isRecurring = isRecurring, linkedTransactionId = linkedTransactionId,
         notes = notes, createdAt = createdAt, updatedAt = updatedAt, paymentApp = paymentApp, counterpartyVpa = counterpartyVpa,
+        userEdited = userEdited, decisionMethod = decisionMethod, decisionDetail = decisionDetail,
     )
 
     private inline fun <reified E : Enum<E>> enumOr(name: String, default: E): E = enumValues<E>().firstOrNull { it.name == name } ?: default

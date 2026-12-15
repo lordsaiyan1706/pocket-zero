@@ -51,6 +51,7 @@ class DetailViewModel @Inject constructor(
     val refundCandidates = MutableStateFlow<List<Transaction>>(emptyList())
 
     private val txFlow = repo.observe(id)
+    val history = repo.observeHistory(id).stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val state: StateFlow<DetailState> = combine(
         txFlow,

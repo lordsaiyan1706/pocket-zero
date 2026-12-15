@@ -39,6 +39,9 @@ fun TransactionEntity.toDomain() = Transaction(
     updatedAt = updatedAt,
     paymentApp = paymentApp,
     counterpartyVpa = counterpartyVpa,
+    userEdited = userEdited,
+    decisionMethod = decisionMethod,
+    decisionDetail = decisionDetail,
 )
 
 fun Transaction.toEntity() = TransactionEntity(
@@ -69,6 +72,9 @@ fun Transaction.toEntity() = TransactionEntity(
     updatedAt = updatedAt,
     paymentApp = paymentApp,
     counterpartyVpa = counterpartyVpa,
+    userEdited = userEdited,
+    decisionMethod = decisionMethod,
+    decisionDetail = decisionDetail,
 )
 
 fun NotificationEventEntity.toDomain() = NotificationEvent(id, notificationFingerprint, notificationKey, sourcePackage, postedAt, receivedAt, linkedTransactionId, processingStatus)

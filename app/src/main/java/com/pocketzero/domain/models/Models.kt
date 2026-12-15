@@ -120,6 +120,11 @@ data class Transaction(
     val paymentApp: String? = null,
     /** The other side's UPI ID, when the message showed it (lower case). */
     val counterpartyVpa: String? = null,
+    /** The user corrected this entry: automatic re-categorisation and enrichment leave it alone. */
+    val userEdited: Boolean = false,
+    /** How the category was decided ([com.pocketzero.domain.categorization.DecisionMethod] name) and what matched. */
+    val decisionMethod: String? = null,
+    val decisionDetail: String? = null,
 ) {
     val reporterId: String? get() = sourcePackage?.let { Reporter.id(it, sourceSender) }
 }

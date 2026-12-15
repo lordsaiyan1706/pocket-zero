@@ -213,5 +213,18 @@ class ScreenRenderTest {
         }
     }
 
+    /** "Why this category?" under the category row. */
+    @Test fun detailWhy() = capture("detail_why") {
+        Column {
+            val t = tx("w", 450_00, "Sharma Pharmacy", com.pocketzero.domain.categorization.CategoryIds.HEALTHCARE, TransactionType.EXPENSE, 10, 12, 0)
+                .copy(decisionMethod = "MERCHANT_KEYWORD", decisionDetail = "pharmacy")
+            com.pocketzero.presentation.components.SettingRow("Category", value = "Healthcare")
+            com.pocketzero.presentation.detail.WhyThis(t, "Healthcare")
+            val r = t.copy(type = com.pocketzero.domain.models.TransactionType.REFUND, decisionMethod = "USER", linkedTransactionId = null)
+            com.pocketzero.presentation.components.SettingRow("Category", value = "Healthcare")
+            com.pocketzero.presentation.detail.WhyThis(r, "Healthcare")
+        }
+    }
+
     @Test fun onboarding() = capture("onboarding") { OnboardingSlides(onDone = {}) }
 }

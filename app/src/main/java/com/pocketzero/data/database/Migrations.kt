@@ -4,6 +4,25 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 object Migrations {
+    /**
+     * User corrections and category explanations. Additive only: existing rows keep every value, are marked as not
+     * user-edited (manual entries count as the user's own), and gain an empty edit history.
+     */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `userEdited` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `decisionMethod` TEXT")
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `decisionDetail` TEXT")
+            db.execSQL("UPDATE `transactions` SET `userEdited` = 1 WHERE `isManuallyAdded` = 1")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `transaction_history` (`id` TEXT NOT NULL, `transactionId` TEXT NOT NULL, `field` TEXT NOT NULL, " +
+                    "`oldValue` TEXT, `newValue` TEXT, `actor` TEXT NOT NULL, `changedAt` INTEGER NOT NULL, PRIMARY KEY(`id`), " +
+                    "FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_history_transactionId` ON `transaction_history` (`transactionId`)")
+        }
+    }
+
     /** Payment app and UPI ID on transactions; learned merchant names on rules. Additive, nullable columns only. */
     val MIGRATION_2_3 = object : Migration(2, 3) {
         override fun migrate(db: SupportSQLiteDatabase) {

@@ -2,6 +2,7 @@ package com.pocketzero.data.entities
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.pocketzero.domain.models.CategoryType
@@ -60,6 +61,29 @@ data class TransactionEntity(
     val paymentApp: String? = null,
     /** The other side's UPI ID, lower case. */
     val counterpartyVpa: String? = null,
+    /** The user changed this entry's category, type, amount or merchant: automatic updates leave it alone. */
+    @ColumnInfo(defaultValue = "0") val userEdited: Boolean = false,
+    /** How the category was decided (a DecisionMethod name) and what matched, for "Why this category?". */
+    val decisionMethod: String? = null,
+    val decisionDetail: String? = null,
+)
+
+/** Every change made to a ledger entry after it was recorded, by the user or by the app. */
+@Entity(
+    tableName = "transaction_history",
+    foreignKeys = [ForeignKey(entity = TransactionEntity::class, parentColumns = ["id"], childColumns = ["transactionId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("transactionId")],
+)
+data class TransactionHistoryEntity(
+    @PrimaryKey val id: String,
+    val transactionId: String,
+    /** category, type, amount, merchant, date, status, link, notes. */
+    val field: String,
+    val oldValue: String?,
+    val newValue: String?,
+    /** USER or APP. */
+    val actor: String,
+    val changedAt: Long,
 )
 
 @Entity(

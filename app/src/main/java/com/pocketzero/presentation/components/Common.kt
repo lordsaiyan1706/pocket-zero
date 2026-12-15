@@ -331,6 +331,10 @@ fun Transaction.title(): String = merchant ?: when (type) {
     TransactionType.TRANSFER -> "Transfer"
     TransactionType.CASH_WITHDRAWAL -> "Cash withdrawal"
     TransactionType.CREDIT_CARD_PAYMENT -> "Card bill payment"
+    TransactionType.INVESTMENT -> "Investment"
+    TransactionType.INVESTMENT_RETURN -> "Investment proceeds"
+    TransactionType.LOAN_DISBURSEMENT -> "Loan received"
+    TransactionType.INCOME_REVERSAL -> "Income reversed"
     else -> "Payment"
 }
 

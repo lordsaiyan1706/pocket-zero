@@ -12,6 +12,9 @@ import com.pocketzero.data.entities.MerchantRuleEntity
 import com.pocketzero.domain.categorization.Categorizer
 import com.pocketzero.domain.categorization.CategoryIds
 import com.pocketzero.domain.categorization.MerchantNormalizer
+import com.pocketzero.domain.ledger.Actor
+import com.pocketzero.domain.ledger.EditHistory
+import com.pocketzero.domain.ledger.HistoryEntry
 import com.pocketzero.domain.models.DuplicateResolution
 import com.pocketzero.domain.models.PaymentMethod
 import com.pocketzero.domain.models.ReviewStatus
@@ -120,6 +123,8 @@ class TransactionRepository @Inject constructor(
             notes = entry.notes?.trim()?.takeIf { it.isNotEmpty() },
             createdAt = now,
             updatedAt = now,
+            userEdited = true,
+            decisionMethod = com.pocketzero.domain.categorization.DecisionMethod.USER.name,
         )
         db.withTransaction {
             dao.insert(tx.toEntity())
@@ -145,9 +150,8 @@ class TransactionRepository @Inject constructor(
             notes = edit.notes?.trim()?.takeIf { it.isNotEmpty() },
             reviewStatus = ReviewStatus.CONFIRMED,
             isVerified = true,
-            updatedAt = now,
         )
-        dao.update(updated.toEntity())
+        save(current, updated, Actor.USER, now)
         val vpa = current.counterpartyVpa
         if (edit.categoryId != current.categoryId) {
             learnCategory(key, edit.categoryId, now)
@@ -167,7 +171,7 @@ class TransactionRepository @Inject constructor(
     suspend fun changeCategory(id: String, categoryId: String, now: Long = System.currentTimeMillis()) = db.withTransaction {
         val current = dao.get(id)?.toDomain() ?: return@withTransaction
         if (current.categoryId == categoryId) return@withTransaction
-        dao.update(current.copy(categoryId = categoryId, updatedAt = now).toEntity())
+        save(current, current.copy(categoryId = categoryId), Actor.USER, now)
         learnCategory(current.merchantKey, categoryId, now)
         // Earlier automatic entries from the same merchant still in the old category follow the correction.
         if (current.merchantKey != null) dao.recategorizeMerchant(current.merchantKey, current.categoryId, categoryId, id, now)
@@ -206,8 +210,10 @@ class TransactionRepository @Inject constructor(
 
     /** Turns past payments matching [rule] into card bill payments. Returns how many changed. */
     suspend fun applyCardBillRule(rule: String, now: Long = System.currentTimeMillis()): Int = db.withTransaction {
-        val matches = dao.expensesBetween(0, Long.MAX_VALUE).map { it.toDomain() }.filter { com.pocketzero.domain.classification.CardBillRules.applies(rule, it) }
-        matches.forEach { dao.update(it.copy(type = TransactionType.CREDIT_CARD_PAYMENT, categoryId = CategoryIds.TRANSFERS, updatedAt = now).toEntity()) }
+        // Entries the user corrected themself are left as they are.
+        val matches = dao.expensesBetween(0, Long.MAX_VALUE).map { it.toDomain() }
+            .filter { !it.userEdited && com.pocketzero.domain.classification.CardBillRules.applies(rule, it) }
+        matches.forEach { save(it, it.copy(type = TransactionType.CREDIT_CARD_PAYMENT, categoryId = CategoryIds.TRANSFERS, decisionMethod = "TRANSACTION_TYPE", decisionDetail = rule), Actor.APP, now) }
         matches.size
     }
 
@@ -225,9 +231,9 @@ class TransactionRepository @Inject constructor(
     suspend fun revertCardBills(ids: List<String>, now: Long = System.currentTimeMillis()) = db.withTransaction {
         val learned = rules.all().map { it.toDomain() }
         ids.forEach { id ->
-            val t = dao.get(id)?.toDomain() ?: return@forEach
+            val t = dao.get(id)?.toDomain()?.takeIf { !it.userEdited } ?: return@forEach
             val category = t.merchant?.let { categorizer.suggest(it, learned) } ?: CategoryIds.OTHERS
-            dao.update(t.copy(type = TransactionType.EXPENSE, categoryId = category, updatedAt = now).toEntity())
+            save(t, t.copy(type = TransactionType.EXPENSE, categoryId = category, decisionMethod = null, decisionDetail = null), Actor.APP, now)
         }
     }
 
@@ -263,10 +269,22 @@ class TransactionRepository @Inject constructor(
         dao.delete(id)
     }
 
+    /** A change the user made from the app. */
     private suspend fun update(id: String, now: Long = System.currentTimeMillis(), block: suspend (Transaction) -> Transaction) {
         val current = dao.get(id)?.toDomain() ?: return
-        val updated = block(current)
-        if (updated != current) dao.update(updated.copy(updatedAt = now).toEntity())
+        save(current, block(current), Actor.USER, now)
+    }
+
+    /** Saves a change with its history; see [EditHistory]. */
+    private suspend fun save(current: Transaction, updated: Transaction, actor: Actor, now: Long) {
+        val (saved, changes) = EditHistory.apply(current, updated, actor, now)
+        if (changes.isEmpty()) return
+        dao.update(saved.toEntity())
+        dao.insertHistory(changes.map { com.pocketzero.data.entities.TransactionHistoryEntity(UUID.randomUUID().toString(), it.transactionId, it.field, it.oldValue, it.newValue, it.actor.name, it.changedAt) })
+    }
+
+    fun observeHistory(id: String): Flow<List<HistoryEntry>> = dao.observeHistory(id).map { l ->
+        l.map { HistoryEntry(it.transactionId, it.field, it.oldValue, it.newValue, if (it.actor == Actor.APP.name) Actor.APP else Actor.USER, it.changedAt) }
     }
 
     companion object {
