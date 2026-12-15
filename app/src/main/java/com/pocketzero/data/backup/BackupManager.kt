@@ -76,6 +76,15 @@ data class BackupAccount(
     val hidden: Boolean = false, val createdAt: Long, val updatedAt: Long,
 )
 
+/** A pending payment: the fields read from its message, never the message. */
+@Serializable
+data class BackupPending(
+    val id: String, val amountMinor: Long, val currency: String, val direction: String, val type: String, val merchant: String? = null,
+    val merchantKey: String? = null, val reference: String? = null, val accountHint: String? = null, val paymentMethod: String,
+    val counterpartyVpa: String? = null, val sourcePackage: String? = null, val sourceSender: String? = null, val sourceType: String,
+    val observedAt: Long, val scheduledFor: Long? = null, val state: String, val transactionId: String? = null, val resolvedAt: Long? = null,
+)
+
 @Serializable
 data class BackupCategory(val id: String, val name: String, val icon: String, val type: String, val isDefault: Boolean, val sortOrder: Int)
 
@@ -112,6 +121,8 @@ data class BackupFile(
     val settlements: List<BackupSettlement> = emptyList(),
     // Accounts (absent in older files).
     val accounts: List<BackupAccount> = emptyList(),
+    // Pending payments (absent in older files).
+    val pendingPayments: List<BackupPending> = emptyList(),
 ) {
     companion object { const val FORMAT = "pocketzero-backup" }
 }
@@ -133,6 +144,12 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
             merchantRules = db.merchantRuleDao().all().map { BackupRule(it.id, it.merchantPattern, it.categoryId, it.userDefined, it.updatedAt, it.displayName) },
             accounts = db.accountDao().all().map {
                 BackupAccount(it.id, it.kind, it.institution, it.suffix, it.name, it.currency, it.reportedBalanceMinor, it.reportedBalanceKind, it.balanceReportedAt, it.hidden, it.createdAt, it.updatedAt)
+            },
+            pendingPayments = db.pendingPaymentDao().all().map {
+                BackupPending(
+                    it.id, it.amountMinor, it.currency, it.direction, it.type, it.merchant, it.merchantKey, it.reference, it.accountHint, it.paymentMethod,
+                    it.counterpartyVpa, it.sourcePackage, it.sourceSender, it.sourceType, it.observedAt, it.scheduledFor, it.state, it.transactionId, it.resolvedAt,
+                )
             },
             people = db.splitDao().allPeople().map { BackupPerson(it.id, it.name, it.phone, it.email, it.isMe, it.archived, it.createdAt, it.updatedAt) },
             groups = db.splitDao().allGroups().map { BackupGroup(it.id, it.name, it.kind.name, it.icon, it.description, it.currency, it.archived, it.simplifyDebts, it.deleted, it.createdAt, it.updatedAt) },
@@ -197,6 +214,14 @@ class BackupManager @Inject constructor(private val db: PocketZeroDatabase) {
                 },
             )
             db.transactionDao().upsertAll(file.transactions.map { it.toEntity() })
+            db.pendingPaymentDao().upsertAll(
+                file.pendingPayments.map {
+                    com.pocketzero.data.entities.PendingPaymentEntity(
+                        it.id, it.amountMinor, it.currency, it.direction, it.type, it.merchant, it.merchantKey, it.reference, it.accountHint, it.paymentMethod,
+                        it.counterpartyVpa, it.sourcePackage, it.sourceSender, it.sourceType, it.observedAt, it.scheduledFor, it.state, it.transactionId, it.resolvedAt,
+                    )
+                },
+            )
             restoreSplits(file)
         }
         return ImportSummary(file.transactions.size, file.merchantRules.size)

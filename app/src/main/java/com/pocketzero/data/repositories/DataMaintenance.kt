@@ -140,6 +140,7 @@ class DataMaintenance @Inject constructor(
             db.splitDao().deleteAllPeople()
             db.transactionDao().deleteAll()
             db.accountDao().deleteAll()
+            db.pendingPaymentDao().deleteAll()
             db.notificationEventDao().deleteAll()
             db.duplicateEventDao().deleteAll()
             db.merchantRuleDao().deleteAll()

@@ -25,6 +25,9 @@ stored, and what never leaves the device. Each statement here can be checked in 
   period the user sets, or never stored if the user turns that off (Settings → Your data).
 - **Observations.** For each message received, a SHA-256 fingerprint and its outcome are kept. The message text is
   not kept there. Observations are deleted after a fixed period.
+- **Pending payments.** For a message that called a payment pending or scheduled: the amount, payee, reference,
+  masked account digits and dates read from it, and whether it later completed or failed. The message text is not
+  kept there.
 - **Learned rules.** These are payee and UPI ID names and categories the user taught.
 - **Accounts.** For each account: the bank or issuer name, the masked last digits as the message printed them, and the
   latest balance a message reported, with its date. Full account numbers are never seen or stored.

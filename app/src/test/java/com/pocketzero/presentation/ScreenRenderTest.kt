@@ -241,6 +241,28 @@ class ScreenRenderTest {
         )
     }
 
+    @Test fun pendingPayments() = capture("pending_payments") {
+        fun p(id: String, amount: Long, merchant: String?, day: Int, scheduled: Long? = null, sender: String? = "HDFCBK", pkg: String? = null) =
+            com.pocketzero.domain.ledger.PendingPayment(
+                id, amount, "INR", com.pocketzero.domain.models.Direction.DEBIT, TransactionType.EXPENSE, merchant, merchant?.lowercase(), null, "1234",
+                com.pocketzero.domain.models.PaymentMethod.UPI, null, pkg ?: "com.google.android.apps.messaging", sender,
+                com.pocketzero.domain.models.SourceType.SMS_NOTIFICATION, com.pocketzero.domain.at(10, 15, day = day), scheduled,
+                com.pocketzero.domain.ledger.PendingState.OPEN, null, null,
+            )
+        com.pocketzero.presentation.review.PendingPaymentsContent(
+            com.pocketzero.presentation.review.PendingPaymentsState(
+                true,
+                listOf(
+                    p("a", 1_250_00, "Urban Company", 10),
+                    p("b", 499_00, "Netflix", 12, scheduled = com.pocketzero.domain.at(12, 0, day = 20)),
+                    p("c", 650_00, "Swiggy", 14),
+                ),
+                com.pocketzero.domain.at(16, 0, day = 14),
+            ),
+            {}, {}, {},
+        )
+    }
+
     @Test fun refundsReview() = capture("refunds_review") {
         val purchase = tx("p1", 1_500_00, "Myntra", com.pocketzero.domain.categorization.CategoryIds.SHOPPING, TransactionType.EXPENSE, 4, 10, 0)
         val refund = tx("r1", 400_00, "Myntra", com.pocketzero.domain.categorization.CategoryIds.SHOPPING, TransactionType.REFUND, 8, 10, 0)

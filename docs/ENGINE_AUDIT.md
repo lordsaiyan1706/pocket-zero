@@ -33,7 +33,7 @@ accounting scenarios and its layer model were taken as requirements.
 | The ledger is the single source of truth | Every total comes from `transactions` through `InsightsCalculator` with `SpendingRules` built from settings by `AppSettings.spendingRules()`. No screen computes its own totals. |
 | AI is never authoritative | The optional `CategoryModel` runs after the user's rules, the transaction type and known merchants, and only above a confidence threshold. Its result is recorded as `MODEL` and the user can change it. It never sets a type, an amount or a link. |
 | Duplicate observations are counted once | Observations go to `notification_events` and merges to `duplicate_events`. A ledger row is created only for a distinct event. |
-| Failed and pending messages are never posted spending | The detector records them as observations only. A later success message posts the transaction once (scenario 18). |
+| Failed and pending messages are never posted spending | The detector records them as observations only. A later success message posts the transaction once (scenario 18). Pending ones are kept aside in `pending_payments` and linked to that entry, or closed by a failure (scenario 36). |
 | Own-account transfers are not spending | `TRANSFER` (self-transfer wording, the user's identity, cash deposits and wallet loads) is not spending and has zero consolidated cash flow. |
 | A card bill is not a second purchase | `CREDIT_CARD_PAYMENT` is excluded by default. If the user chooses to count bills, card purchases and card refunds are excluded instead (scenario 32). |
 | Refunds are linked | Linking happens automatically, and the user can relink. A linked refund nets against its purchase in the purchase's period, while its cash counts on the day it arrived (scenario 27). |
@@ -83,8 +83,10 @@ Presentation       Home · Activity · Insights · calendar · merchant pages ·
 
 Accounts (schema version 5) sit beside the ledger. Each entry has `accountId`, `counterAccountId` and `direction`.
 Accounts keep only the latest balance a message reported. Still to come (see the tracker): a general relationship
-table to replace the single `linkedTransactionId`, and promotion of a pending message to posted. Refunds the
-processor couldn't link now go to a review list (`RefundMatcher` suggests, the user decides).
+table to replace the single `linkedTransactionId`. Refunds the processor couldn't link go to a review list
+(`RefundMatcher` suggests, the user decides). Pending and scheduled payments (schema version 6) are held in
+`pending_payments` until a message confirms or cancels them. Any left without an outcome are listed for the user,
+so a payment that was pending and never confirmed is not silently lost (scenario 35).
 
 ## 5. Schema changes
 
@@ -105,3 +107,11 @@ Version 5 (`Migrations.MIGRATION_4_5`, additive):
 - `transactions.accountId`, `transactions.counterAccountId` and `transactions.direction`, indexed on `accountId`.
   Direction is set in SQL only where the type implies it. Accounts are linked afterwards from stored evidence.
 - Backups include accounts and the new columns.
+
+Version 6 (`Migrations.MIGRATION_5_6`, additive):
+
+- `pending_payments(id, amountMinor, currency, direction, type, merchant, merchantKey, reference, accountHint,
+  paymentMethod, counterpartyVpa, sourcePackage, sourceSender, sourceType, observedAt, scheduledFor, state,
+  transactionId, resolvedAt)`, indexed on `state` and `transactionId`. Nothing is backfilled: pending messages
+  received before version 6 kept only a fingerprint.
+- Backups include pending payments.

@@ -30,4 +30,8 @@ interface LedgerStore {
     suspend fun upsertAccount(account: com.pocketzero.domain.accounts.Account)
     /** Masked numbers of visible accounts with at least [minEntries] entries: established as the user's own. */
     suspend fun ownAccountSuffixes(minEntries: Int): Set<String>
+
+    /** Pending payments still waiting (OPEN) or added by the user (ADDED), observed since [since]. */
+    suspend fun unsettledPending(since: Long): List<com.pocketzero.domain.ledger.PendingPayment>
+    suspend fun upsertPending(pending: com.pocketzero.domain.ledger.PendingPayment)
 }

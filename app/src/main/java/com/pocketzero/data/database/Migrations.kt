@@ -5,6 +5,24 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 object Migrations {
     /**
+     * Pending payments. Additive: one new table. Pending messages seen before this version kept no fields, so
+     * nothing is backfilled.
+     */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `pending_payments` (`id` TEXT NOT NULL, `amountMinor` INTEGER NOT NULL, `currency` TEXT NOT NULL, " +
+                    "`direction` TEXT NOT NULL, `type` TEXT NOT NULL, `merchant` TEXT, `merchantKey` TEXT, `reference` TEXT, `accountHint` TEXT, " +
+                    "`paymentMethod` TEXT NOT NULL, `counterpartyVpa` TEXT, `sourcePackage` TEXT, `sourceSender` TEXT, `sourceType` TEXT NOT NULL, " +
+                    "`observedAt` INTEGER NOT NULL, `scheduledFor` INTEGER, `state` TEXT NOT NULL, `transactionId` TEXT, `resolvedAt` INTEGER, " +
+                    "PRIMARY KEY(`id`))",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_payments_state` ON `pending_payments` (`state`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_payments_transactionId` ON `pending_payments` (`transactionId`)")
+        }
+    }
+
+    /**
      * Accounts. Additive: a new table, and three nullable columns on transactions. The direction of entries whose
      * type implies it is filled in here; accounts themselves are linked afterwards from stored evidence
      * (DataMaintenance.linkAccounts), so nothing is guessed in SQL.

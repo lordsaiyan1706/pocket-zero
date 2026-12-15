@@ -165,7 +165,15 @@ class AccountingScenariosTest {
             post(notif(Pkg.GPAY, "You paid ₹450 to Starbucks. UPI transaction ID: 412345678901", at(14, 29, 50), key = "gpay|1"))
             sms("AX-HDFCBK", "Sent Rs.450.00 From HDFC Bank A/C *1234 To STARBUCKS On 10/12/26 Ref 412345678901 Not You? Call 18002586161", at(14, 30, 10))
         }
-        scenario("18", "Pending ₹400, then successful", Figures(400, 0, -400), check = { w -> w.ledger.size.takeIf { it != 1 }?.let { "$it entries" } }) {
+        scenario(
+            "18", "Pending ₹400, then successful", Figures(400, 0, -400),
+            "The pending message is kept aside (fields only) and linked to the entry its confirmation creates.",
+            check = { w ->
+                w.ledger.size.takeIf { it != 1 }?.let { "$it entries" }
+                    ?: w.h.store.pending.values.singleOrNull()?.takeIf { it.state != com.pocketzero.domain.ledger.PendingState.COMPLETED || it.transactionId != w.ledger.single().id }
+                        ?.let { "pending not linked to the entry" }
+            },
+        ) {
             val pending = sms("VM-HDFCBK", "Your UPI payment of Rs 400.00 to bigbasket@ybl is pending. UPI Ref 412300000028.")
             check(pending.status == ProcessingStatus.IGNORED_PENDING) { "pending was ${pending.status}" }
             sms("VM-HDFCBK", "Rs 400.00 debited from A/c XX1234 to VPA bigbasket@ybl on 10-12-26. UPI Ref 412300000028", at(14, 40))
@@ -255,6 +263,21 @@ class AccountingScenariosTest {
         }
         scenario("34", "Foreign-currency purchase isn't added to rupee totals", Figures(0, 0, 0)) {
             sms("AD-SBICRD", "USD 20.00 spent on your SBI Credit Card ending 4321 at STEAM on 10/12/26.")
+        }
+
+        scenario(
+            "35", "Pending ₹1,250 that no message confirms", Figures(0, 0, 0),
+            "Not counted, and not dropped either: listed under Pending payments for the user to add or dismiss.",
+            check = { w -> if (w.h.store.pending.values.singleOrNull()?.state == com.pocketzero.domain.ledger.PendingState.OPEN) null else "not listed as pending" },
+        ) {
+            sms("VM-HDFCBK", "Your UPI payment of Rs 1,250.00 to urbanclap@icici is pending. UPI Ref 412300000050.")
+        }
+        scenario(
+            "36", "Pending ₹800, then failed", Figures(0, 0, 0),
+            check = { w -> if (w.h.store.pending.values.singleOrNull()?.state == com.pocketzero.domain.ledger.PendingState.FAILED) null else "pending not closed as failed" },
+        ) {
+            sms("VM-HDFCBK", "Your UPI payment of Rs 800.00 to zomato@hdfcbank is pending. UPI Ref 412300000020.")
+            sms("VM-HDFCBK", "Your UPI payment of Rs 800.00 to zomato@hdfcbank has failed. UPI Ref 412300000020.", at(14, 50))
         }
 
         writeReport()

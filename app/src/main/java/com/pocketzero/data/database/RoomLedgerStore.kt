@@ -47,4 +47,8 @@ class RoomLedgerStore @Inject constructor(
     override suspend fun accounts() = accountDao.all().map { it.toDomain() }
     override suspend fun upsertAccount(account: com.pocketzero.domain.accounts.Account) = accountDao.upsert(account.toEntity())
     override suspend fun ownAccountSuffixes(minEntries: Int): Set<String> = accountDao.ownSuffixes(minEntries).toSet()
+
+    private val pendingDao = db.pendingPaymentDao()
+    override suspend fun unsettledPending(since: Long) = pendingDao.unsettledSince(since).map { it.toDomain() }
+    override suspend fun upsertPending(pending: com.pocketzero.domain.ledger.PendingPayment) = pendingDao.upsert(pending.toEntity())
 }

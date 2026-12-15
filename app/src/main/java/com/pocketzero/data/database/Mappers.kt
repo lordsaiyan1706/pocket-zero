@@ -108,3 +108,23 @@ fun AccountEntity.toDomain() = com.pocketzero.domain.accounts.Account(
 fun com.pocketzero.domain.accounts.Account.toEntity() = AccountEntity(
     id, kind.name, institution, suffix, name, currency, reportedBalanceMinor, reportedBalanceKind?.name, balanceReportedAt, hidden, createdAt, updatedAt,
 )
+
+private inline fun <reified E : Enum<E>> enumNamed(name: String?, fallback: E): E = enumValues<E>().firstOrNull { it.name == name } ?: fallback
+
+fun com.pocketzero.data.entities.PendingPaymentEntity.toDomain() = com.pocketzero.domain.ledger.PendingPayment(
+    id = id, amountMinor = amountMinor, currency = currency,
+    direction = enumNamed(direction, com.pocketzero.domain.models.Direction.NONE),
+    type = enumNamed(type, com.pocketzero.domain.models.TransactionType.EXPENSE),
+    merchant = merchant, merchantKey = merchantKey, reference = reference, accountHint = accountHint,
+    paymentMethod = enumNamed(paymentMethod, com.pocketzero.domain.models.PaymentMethod.UNKNOWN),
+    counterpartyVpa = counterpartyVpa, sourcePackage = sourcePackage, sourceSender = sourceSender,
+    sourceType = enumNamed(sourceType, com.pocketzero.domain.models.SourceType.SMS_NOTIFICATION),
+    observedAt = observedAt, scheduledFor = scheduledFor,
+    state = enumNamed(state, com.pocketzero.domain.ledger.PendingState.OPEN),
+    transactionId = transactionId, resolvedAt = resolvedAt,
+)
+
+fun com.pocketzero.domain.ledger.PendingPayment.toEntity() = com.pocketzero.data.entities.PendingPaymentEntity(
+    id, amountMinor, currency, direction.name, type.name, merchant, merchantKey, reference, accountHint, paymentMethod.name, counterpartyVpa,
+    sourcePackage, sourceSender, sourceType.name, observedAt, scheduledFor, state.name, transactionId, resolvedAt,
+)

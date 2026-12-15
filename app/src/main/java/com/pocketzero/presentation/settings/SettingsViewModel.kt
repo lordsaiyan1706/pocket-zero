@@ -35,7 +35,10 @@ class SettingsViewModel @Inject constructor(
     private val maintenance: DataMaintenance,
     categoryRepo: CategoryRepository,
     private val transactions: com.pocketzero.data.repositories.TransactionRepository,
+    pending: com.pocketzero.data.repositories.PendingRepository,
 ) : AndroidViewModel(app) {
+    val openPending: StateFlow<Int> = pending.observeOpenCount().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     val unmatchedRefunds: StateFlow<Int> = transactions.observeUnmatchedRefunds().map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 

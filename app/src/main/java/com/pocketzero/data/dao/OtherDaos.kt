@@ -172,3 +172,33 @@ interface AccountDao {
 }
 
 data class AccountCount(val id: String, val n: Int)
+
+@Dao
+interface PendingPaymentDao {
+    @Query("SELECT * FROM pending_payments WHERE state IN ('OPEN','ADDED') AND observedAt >= :since ORDER BY observedAt")
+    suspend fun unsettledSince(since: Long): List<com.pocketzero.data.entities.PendingPaymentEntity>
+
+    @Query("SELECT * FROM pending_payments WHERE state = 'OPEN' ORDER BY observedAt DESC")
+    fun observeOpen(): Flow<List<com.pocketzero.data.entities.PendingPaymentEntity>>
+
+    @Query("SELECT COUNT(*) FROM pending_payments WHERE state = 'OPEN'")
+    fun observeOpenCount(): Flow<Int>
+
+    @Query("SELECT * FROM pending_payments WHERE transactionId = :transactionId ORDER BY observedAt LIMIT 1")
+    fun observeForTransaction(transactionId: String): Flow<com.pocketzero.data.entities.PendingPaymentEntity?>
+
+    @Query("SELECT * FROM pending_payments WHERE id = :id")
+    suspend fun get(id: String): com.pocketzero.data.entities.PendingPaymentEntity?
+
+    @Query("SELECT * FROM pending_payments")
+    suspend fun all(): List<com.pocketzero.data.entities.PendingPaymentEntity>
+
+    @Upsert
+    suspend fun upsert(entity: com.pocketzero.data.entities.PendingPaymentEntity)
+
+    @Upsert
+    suspend fun upsertAll(entities: List<com.pocketzero.data.entities.PendingPaymentEntity>)
+
+    @Query("DELETE FROM pending_payments")
+    suspend fun deleteAll()
+}

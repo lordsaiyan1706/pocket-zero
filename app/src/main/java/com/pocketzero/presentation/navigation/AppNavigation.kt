@@ -283,6 +283,9 @@ fun MainNavigation() {
             composable(Routes.settings(SettingsDestination.REFUNDS)) {
                 com.pocketzero.presentation.review.RefundsReviewScreen(hiltViewModel(), onBack = { nav.popBackStack() }, onOpenTransaction = { nav.navigate(Routes.tx(it)) })
             }
+            composable(Routes.settings(SettingsDestination.PENDING)) {
+                com.pocketzero.presentation.review.PendingPaymentsScreen(hiltViewModel(), onBack = { nav.popBackStack() })
+            }
             composable(Routes.settings(SettingsDestination.ACCOUNTS)) {
                 com.pocketzero.presentation.accounts.AccountsScreen(hiltViewModel(), onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.account(it)) })
             }

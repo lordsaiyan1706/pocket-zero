@@ -46,6 +46,7 @@ class DetailViewModel @Inject constructor(
     categories: CategoryRepository,
     splits: com.pocketzero.data.repositories.SplitsRepository,
     accounts: com.pocketzero.data.repositories.AccountRepository,
+    pending: com.pocketzero.data.repositories.PendingRepository,
 ) : ViewModel() {
     val id: String = checkNotNull(handle["id"])
 
@@ -56,6 +57,8 @@ class DetailViewModel @Inject constructor(
     val accountsOf = combine(txFlow, accounts.observeAll()) { t, all ->
         all.firstOrNull { it.id == t?.accountId } to all.firstOrNull { it.id == t?.counterAccountId }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null to null)
+    /** The pending message this entry settled, if one came first. */
+    val pendingOf = pending.observeForTransaction(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val history = repo.observeHistory(id).stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val state: StateFlow<DetailState> = combine(

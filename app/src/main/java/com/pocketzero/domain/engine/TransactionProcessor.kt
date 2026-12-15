@@ -29,6 +29,9 @@ import com.pocketzero.domain.models.SourceType
 import com.pocketzero.domain.models.ReviewStatus
 import com.pocketzero.domain.models.TimeSource
 import com.pocketzero.domain.models.Transaction
+import com.pocketzero.domain.ledger.PendingMatcher
+import com.pocketzero.domain.ledger.PendingPayment
+import com.pocketzero.domain.ledger.PendingState
 import com.pocketzero.domain.models.TransactionCandidate
 import com.pocketzero.domain.models.TransactionType
 import com.pocketzero.domain.parsers.DateTimeExtractor
@@ -130,7 +133,16 @@ class TransactionProcessor(
             TransactionDetector.Outcome.REQUEST -> ProcessingStatus.IGNORED_REQUEST
         }
         if (ignoredStatus != null) {
-            if (!dryRun) store.insertNotificationEvent(event(ignoredStatus))
+            if (!dryRun) {
+                store.insertNotificationEvent(event(ignoredStatus))
+                // Pending and failed payments never reach the ledger, but are kept track of so a payment that was
+                // pending and never confirmed isn't silently lost.
+                when (outcome) {
+                    TransactionDetector.Outcome.PENDING -> notePending(raw, source, text, settings, now)
+                    TransactionDetector.Outcome.FAILED -> settleFailed(raw, source, text, now)
+                    else -> Unit
+                }
+            }
             return ProcessingResult(ignoredStatus)
         }
 
@@ -183,8 +195,14 @@ class TransactionProcessor(
             counterpartyVpa = vpa,
         )
 
+        // A payment that was reported as pending earlier. If the user already added it, this confirms that entry.
+        val pending = PendingMatcher.find(store.unsettledPending(occurredAt - PENDING_LOOKBACK_MS), candidate.observed())
+        val addedEarlier = pending?.takeIf { it.state == PendingState.ADDED }?.transactionId?.let { store.getTransaction(it) }
+
         // --- De-duplication ---
-        val verdict = sameNotificationMatch(raw, candidate, fingerprint, now) ?: run {
+        val verdict = sameNotificationMatch(raw, candidate, fingerprint, now)
+            ?: addedEarlier?.let { DuplicateVerdict.Duplicate(it, DuplicateReason.CONFIRMS_PENDING, 0.95) }
+            ?: run {
             val referenceMatches = candidate.reference?.let { store.findByReference(it) }.orEmpty()
             val nearby = store.findByAmountBetween(candidate.amountMinor, candidate.currency, occurredAt - DAY_MS, occurredAt + DAY_MS)
             val known = withSources(referenceMatches + nearby)
@@ -209,6 +227,7 @@ class TransactionProcessor(
                         DuplicateEvent(newId(), verdict.existing.id, null, fingerprint, reporterId, verdict.reason, verdict.score, now, DuplicateResolution.AUTO_MERGED),
                     )
                     store.insertNotificationEvent(event(ProcessingStatus.MERGED_DUPLICATE, verdict.existing.id))
+                    pending?.let { settle(it, PendingState.COMPLETED, verdict.existing.id, now) }
                 }
                 return ProcessingResult(ProcessingStatus.MERGED_DUPLICATE, merged, candidate, verdict.existing, verdict.reason, parsed.parserId)
             }
@@ -221,6 +240,7 @@ class TransactionProcessor(
                         DuplicateEvent(newId(), verdict.existing.id, tx.id, fingerprint, reporterId, verdict.reason, verdict.score, now, DuplicateResolution.PENDING),
                     )
                     store.insertNotificationEvent(event(ProcessingStatus.HELD_PROBABLE_DUPLICATE, tx.id))
+                    pending?.let { settle(it, PendingState.COMPLETED, tx.id, now) }
                 }
                 return ProcessingResult(ProcessingStatus.HELD_PROBABLE_DUPLICATE, tx, candidate, verdict.existing, verdict.reason, parsed.parserId)
             }
@@ -247,8 +267,64 @@ class TransactionProcessor(
                 )
             }
             store.insertNotificationEvent(event(resultStatus, tx.id))
+            pending?.let { settle(it, PendingState.COMPLETED, tx.id, now) }
         }
         return ProcessingResult(resultStatus, tx, candidate, suspectedTransfer, if (suspectedTransfer != null) DuplicateReason.SELF_TRANSFER_SUSPECTED else null, parsed.parserId)
+    }
+
+    private fun TransactionCandidate.observed() =
+        PendingMatcher.Observed(amountMinor, currency, direction, reference, merchantKey, accountHint, occurredAt)
+
+    private suspend fun settle(p: PendingPayment, state: PendingState, transactionId: String?, now: Long) =
+        store.upsertPending(p.copy(state = state, transactionId = transactionId ?: p.transactionId, resolvedAt = now))
+
+    /**
+     * Keeps the fields of a pending or scheduled payment (never the message), so it can be paired with the message
+     * that confirms or cancels it, or listed if none comes. A second report of the same pending payment is not
+     * kept twice, and one whose confirmation already arrived (messages out of order) is recorded as completed.
+     */
+    private suspend fun notePending(raw: RawNotification, source: com.pocketzero.domain.models.SourceApp, text: String, settings: EngineSettings, now: Long) {
+        val parsed = parserChain.parse(raw, source, text) ?: return
+        val type = classifier.classify(parsed, text, settings.selfIdentity)
+        val vpa = parsed.counterpartyVpa?.lowercase()
+        val brand = MerchantResolver.resolve(parsed.merchant, vpa)
+        val key = MerchantNormalizer.key(brand ?: parsed.merchant ?: vpa)
+        val at = raw.postedAt
+        val observed = PendingMatcher.Observed(parsed.amountMinor, parsed.currency, parsed.direction, parsed.reference, key, parsed.accountHint, at)
+        if (store.unsettledPending(at - DAY_MS).any { it.state == PendingState.OPEN && abs(it.observedAt - at) <= DAY_MS && PendingMatcher.samePayment(it, observed) }) return
+        val p = PendingPayment(
+            id = newId(), amountMinor = parsed.amountMinor, currency = parsed.currency, direction = parsed.direction, type = type,
+            merchant = brand ?: parsed.merchant?.let(MerchantExtractor::prettify), merchantKey = key, reference = parsed.reference,
+            accountHint = parsed.accountHint, paymentMethod = parsed.paymentMethod, counterpartyVpa = vpa,
+            sourcePackage = raw.packageName, sourceSender = if (source.type == SourceType.SMS_NOTIFICATION) Reporter.normalizeSmsSender(raw.title) else null,
+            sourceType = source.type, observedAt = at,
+            scheduledFor = scheduledDate(text, at),
+            state = PendingState.OPEN, transactionId = null, resolvedAt = null,
+        )
+        val confirmedAlready = store.findByAmountBetween(p.amountMinor, p.currency, at - DAY_MS, at)
+            .filter { it.reviewStatus.countsInTotals }
+            .firstOrNull { t ->
+                PendingMatcher.samePayment(p, PendingMatcher.Observed(t.amountMinor, t.currency, t.direction ?: Direction.NONE, t.reference, t.merchantKey, t.accountHint, t.occurredAt))
+            }
+        store.upsertPending(if (confirmedAlready != null) p.copy(state = PendingState.COMPLETED, transactionId = confirmedAlready.id, resolvedAt = now) else p)
+    }
+
+    /** A date up to 60 days ahead that a pending or scheduled message names ("will be debited on 20-12-26"), at noon. */
+    private fun scheduledDate(text: String, at: Long): Long? {
+        val today = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+        val date = DateTimeExtractor.parseDate(text, today) ?: return null
+        if (!date.isAfter(today) || date.isAfter(today.plusDays(60))) return null
+        return date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /** A failure message closes the pending payment it refers to. One the user already added is left as they chose. */
+    private suspend fun settleFailed(raw: RawNotification, source: com.pocketzero.domain.models.SourceApp, text: String, now: Long) {
+        val parsed = parserChain.parse(raw, source, text) ?: return
+        val vpa = parsed.counterpartyVpa?.lowercase()
+        val key = MerchantNormalizer.key(MerchantResolver.resolve(parsed.merchant, vpa) ?: parsed.merchant ?: vpa)
+        val observed = PendingMatcher.Observed(parsed.amountMinor, parsed.currency, parsed.direction, parsed.reference, key, parsed.accountHint, raw.postedAt)
+        val open = store.unsettledPending(raw.postedAt - PENDING_LOOKBACK_MS).filter { it.state == PendingState.OPEN }
+        PendingMatcher.find(open, observed)?.let { settle(it, PendingState.FAILED, null, now) }
     }
 
     private fun resolveTime(parsed: ParsedTransaction, postedAt: Long): Pair<Long, TimeSource> {
@@ -417,6 +493,8 @@ class TransactionProcessor(
         const val OWN_ACCOUNT_MIN_ENTRIES = 3
         const val DAY_MS = 24 * 60 * 60 * 1000L
         const val REPOST_LOOKBACK_MS = 7 * DAY_MS
+        /** How far back a confirmation looks for the pending payment it settles (scheduled ones can be weeks ahead). */
+        const val PENDING_LOOKBACK_MS = 60 * DAY_MS
         const val EDIT_LOOKBACK_MS = 2 * DAY_MS
         const val EDIT_WINDOW_MS = 30 * 60 * 1000L
         const val SAME_NOTIFICATION_WINDOW_MS = 2 * 60 * 1000L

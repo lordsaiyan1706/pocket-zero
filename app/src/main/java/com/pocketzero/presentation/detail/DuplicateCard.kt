@@ -31,6 +31,7 @@ fun reasonText(r: DuplicateReason): String = when (r) {
     DuplicateReason.CROSS_SOURCE_MATCH -> "Same amount, merchant and time from another app"
     DuplicateReason.PROBABLE_MATCH -> "Possibly the same payment"
     DuplicateReason.SELF_TRANSFER_SUSPECTED -> "Looks like money moved between your accounts"
+    DuplicateReason.CONFIRMS_PENDING -> "Confirms a pending payment you added"
 }
 
 fun resolutionText(r: DuplicateResolution): String = when (r) {

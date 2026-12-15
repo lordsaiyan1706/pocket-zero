@@ -161,3 +161,30 @@ data class DuplicateEventEntity(
     val detectedAt: Long,
     val resolutionStatus: DuplicateResolution,
 )
+
+/**
+ * Payments a message reported as pending or scheduled, held aside until confirmed or cancelled. Holds the fields
+ * read from the message, never its text. Enums are stored by name.
+ */
+@Entity(tableName = "pending_payments", indices = [Index("state"), Index("transactionId")])
+data class PendingPaymentEntity(
+    @PrimaryKey val id: String,
+    val amountMinor: Long,
+    val currency: String,
+    val direction: String,
+    val type: String,
+    val merchant: String?,
+    val merchantKey: String?,
+    val reference: String?,
+    val accountHint: String?,
+    val paymentMethod: String,
+    val counterpartyVpa: String?,
+    val sourcePackage: String?,
+    val sourceSender: String?,
+    val sourceType: String,
+    val observedAt: Long,
+    val scheduledFor: Long?,
+    val state: String,
+    val transactionId: String?,
+    val resolvedAt: Long?,
+)

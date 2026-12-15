@@ -71,6 +71,7 @@ object Explanations {
             "notes" -> "$who ${if (e.newValue == null) "removed the note" else "edited the note"}"
             "link" -> if (e.newValue == null) "$who unlinked it" else "$who linked it to a purchase"
             "refund_review" -> "$who kept it unlinked: not a refund of a recorded purchase"
+            "lifecycle" -> "$who added it from a pending payment that no message confirmed"
             else -> "$who changed ${e.field} from ${v(e.oldValue)} to ${v(e.newValue)}"
         }
     }

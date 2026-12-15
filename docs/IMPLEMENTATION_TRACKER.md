@@ -45,7 +45,7 @@ marks and payment-app badges", but its contents are the Phase 2 work.
 | Same message, same reference and cross-source de-duplication | Completed (pre-existing) | Scenarios 16 and 17. |
 | Probable duplicates and suspected self-transfers held for review | Completed (pre-existing) | |
 | Failed and pending messages never posted | Completed | Scenarios 10 and 18. |
-| Pending message promoted to posted | Not implemented | Pending messages are ignored, and the success message posts once. Linking the pending observation to the posted entry would add an audit trail but would not change any totals. |
+| Pending message linked to its outcome | Completed | A pending or scheduled message is kept as a `pending_payments` row (amount, payee, reference, account and dates only, never the text). A later confirmation (same amount and direction, plus the same reference, payee or account, within 10 days of the due date) links the row to its entry. A failure closes it. A confirmation that came first settles it at once. Nothing is counted until confirmed. Rows with no outcome are listed under Settings → Processing → Pending payments: "It went through" adds an entry from the message's fields, and a confirmation that arrives later merges into it (`CONFIRMS_PENDING`); "Didn't go through" closes it. After 3 days with no confirmation the row is flagged. The detail screen shows "Was pending". Tests: `PendingLifecycleTest`, `PendingPaymentsDataTest`, scenarios 18, 35 and 36. Pending messages received before schema 6 kept no fields and can't be listed. |
 | General relationship table (refund, reversal, transfer pair, card settlement, split) | Not implemented | Today these links are `linkedTransactionId`, `duplicate_events` and the split tables. |
 | Unlinked-refund review queue | Completed | Settings → Processing → Refunds to match, also reached from the unlinked-refunds line in Insights. Each refund shows up to three earlier purchases (same currency, within 180 days, enough left unrefunded), ranked by same reference, merchant, amount and account, and labelled with the reasons. Nothing links until the user taps Link. "Not from a purchase" keeps the refund unlinked and records the choice in its edit history, so it leaves the list. Tests: `RefundMatcherTest`, `RefundsReviewTest`. |
 | Transfer pair matching across two own accounts | Partially completed | Both sides are classified as transfers using the self-transfer wording and the user's account suffixes. The two sides are not yet linked to each other. |
@@ -77,7 +77,8 @@ marks and payment-app badges", but its contents are the Phase 2 work.
 | Partial and multiple refunds against one purchase | Completed | Net spending can't go below zero for the period. |
 | Refund in a later period | Completed | Scenario 27. |
 | Review of refunds the app couldn't link | Completed | See Phase 3. A suggestion is never applied automatically. |
-| Pending → posted lifecycle states on entries | Not implemented | See Phase 3. |
+| Pending → posted lifecycle | Completed | Held in `pending_payments` beside the ledger, not as a state on entries, so no total can include a pending payment. See Phase 3. |
+| A failure after the user added a pending payment | Not implemented | The entry the user added is left as they chose. |
 
 ## Phase 7: Central aggregation — Completed
 

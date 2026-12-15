@@ -37,4 +37,10 @@ class FakeLedgerStore : LedgerStore {
     override suspend fun upsertAccount(account: com.pocketzero.domain.accounts.Account) { accounts[account.id] = account }
     override suspend fun ownAccountSuffixes(minEntries: Int): Set<String> =
         accounts.values.filter { a -> !a.hidden && a.suffix != null && transactions.values.count { it.accountId == a.id } >= minEntries }.mapNotNull { it.suffix }.toSet()
+
+    val pending = linkedMapOf<String, com.pocketzero.domain.ledger.PendingPayment>()
+    override suspend fun unsettledPending(since: Long) = pending.values.filter {
+        (it.state == com.pocketzero.domain.ledger.PendingState.OPEN || it.state == com.pocketzero.domain.ledger.PendingState.ADDED) && it.observedAt >= since
+    }
+    override suspend fun upsertPending(pending: com.pocketzero.domain.ledger.PendingPayment) { this.pending[pending.id] = pending }
 }

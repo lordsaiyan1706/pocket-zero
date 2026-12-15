@@ -25,7 +25,7 @@ Rows ending in a letter, and rows 31 onwards, go beyond the blueprint's table.
 | 15 | Subscription ₹999 | +999 / 0 / −999 | +999 / 0 / −999 | Pass |  |
 | 16 | The same SMS twice | +500 / 0 / −500 | +500 / 0 / −500 | Pass |  |
 | 17 | SMS and Google Pay notification for one payment | +450 / 0 / −450 | +450 / 0 / −450 | Pass |  |
-| 18 | Pending ₹400, then successful | +400 / 0 / −400 | +400 / 0 / −400 | Pass |  |
+| 18 | Pending ₹400, then successful | +400 / 0 / −400 | +400 / 0 / −400 | Pass | The pending message is kept aside (fields only) and linked to the entry its confirmation creates. |
 | 19 | Unknown merchant ₹250 | +250 / 0 / −250 | +250 / 0 / −250 | Pass |  |
 | 20 | User recategorises #19 | +250 / 0 / −250 | +250 / 0 / −250 | Pass |  |
 | 21 | Rent ₹20,000 | +20,000 / 0 / −20,000 | +20,000 / 0 / −20,000 | Pass |  |
@@ -44,5 +44,7 @@ Rows ending in a letter, and rows 31 onwards, go beyond the blueprint's table.
 | 32 | Card purchase ₹2,000 and bill ₹2,000 with Count card bills on | +2,000 / 0 / −2,000 | +2,000 / 0 / −2,000 | Pass | Counting bills switches off card purchases and card refunds, so the money is counted once either way. |
 | 33 | Suggested (unconfirmed) entries don't count | 0 / 0 / 0 | 0 / 0 / 0 | Pass |  |
 | 34 | Foreign-currency purchase isn't added to rupee totals | 0 / 0 / 0 | 0 / 0 / 0 | Pass |  |
+| 35 | Pending ₹1,250 that no message confirms | 0 / 0 / 0 | 0 / 0 / 0 | Pass | Not counted, and not dropped either: listed under Pending payments for the user to add or dismiss. |
+| 36 | Pending ₹800, then failed | 0 / 0 / 0 | 0 / 0 / 0 | Pass |  |
 
-38 of 38 pass.
+40 of 40 pass.

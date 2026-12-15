@@ -90,6 +90,7 @@ fun DetailScreen(
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val accounts by viewModel.accountsOf.collectAsStateWithLifecycle()
+    val pendingOf by viewModel.pendingOf.collectAsStateWithLifecycle()
     val history by viewModel.history.collectAsStateWithLifecycle()
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -137,6 +138,7 @@ fun DetailScreen(
                         onClick = { onOpenAccount(a.id) },
                     )
                 }
+                pendingOf?.let { p -> PendingLine(p) }
                 ToggleRow("Recurring", tx.isRecurring, viewModel::setRecurring, subtitle = "Subscriptions, rent, bills")
                 ThinDivider()
             }
@@ -384,4 +386,16 @@ private fun ReviewBlock(tx: Transaction, onApprove: () -> Unit, onDelete: () -> 
             SecondaryButton("Not a payment", onDelete, Modifier.weight(1f))
         }
     }
+}
+
+/** Where the entry came from when a pending or scheduled message reported it first. */
+@Composable
+internal fun PendingLine(p: com.pocketzero.domain.ledger.PendingPayment) {
+    val first = if (p.scheduledFor != null) "Scheduled for ${Formatters.fullDate(p.scheduledFor)}" else
+        "Reported pending ${Formatters.fullDate(p.observedAt)}, ${Formatters.time(p.observedAt)}"
+    val then = when (p.state) {
+        com.pocketzero.domain.ledger.PendingState.ADDED -> "you added it before a message confirmed it"
+        else -> "then confirmed"
+    }
+    SettingRow("Was pending", icon = "history", subtitle = "$first · $then")
 }

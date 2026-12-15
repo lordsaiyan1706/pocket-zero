@@ -139,6 +139,8 @@ enum class DuplicateReason {
     CROSS_SOURCE_MATCH,
     PROBABLE_MATCH,
     SELF_TRANSFER_SUSPECTED,
+    /** Confirms a pending payment the user had already added. */
+    CONFIRMS_PENDING,
 }
 
 enum class DuplicateResolution { AUTO_MERGED, PENDING, CONFIRMED_DUPLICATE, KEPT_SEPARATE }
