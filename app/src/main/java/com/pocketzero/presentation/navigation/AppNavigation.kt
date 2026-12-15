@@ -201,6 +201,7 @@ fun MainNavigation() {
                 InsightsScreen(
                     hiltViewModel(), onOpenTransaction = { nav.navigate(Routes.tx(it)) }, onOpenMerchant = { nav.navigate(Routes.merchant(it)) },
                     onOpenCategory = { cat, cycle -> nav.navigate(Routes.activityFor(cat, cycle.start, cycle.endInclusive)) },
+                    onOpenRefunds = { nav.navigate(Routes.settings(SettingsDestination.REFUNDS)) },
                 )
             }
             composable(Routes.MERCHANT, arguments = listOf(navArgument("key") { type = NavType.StringType })) {
@@ -278,6 +279,9 @@ fun MainNavigation() {
             composable(Routes.settings(SettingsDestination.SIMULATOR)) { SimulatorScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
             composable(Routes.settings(SettingsDestination.SMS)) {
                 com.pocketzero.presentation.settings.SmsScreen(hiltViewModel(), onBack = { nav.popBackStack() })
+            }
+            composable(Routes.settings(SettingsDestination.REFUNDS)) {
+                com.pocketzero.presentation.review.RefundsReviewScreen(hiltViewModel(), onBack = { nav.popBackStack() }, onOpenTransaction = { nav.navigate(Routes.tx(it)) })
             }
             composable(Routes.settings(SettingsDestination.ACCOUNTS)) {
                 com.pocketzero.presentation.accounts.AccountsScreen(hiltViewModel(), onBack = { nav.popBackStack() }, onOpen = { nav.navigate(Routes.account(it)) })

@@ -43,7 +43,7 @@ accounting scenarios and its layer model were taken as requirements.
 | Categorisation is explainable | `decisionMethod` and `decisionDetail` are stored for every automatic decision. The detail screen shows "why this category" and how the entry counts. |
 | No fabricated balances, merchants or insights | Balances exist only from a starting balance the user entered. Merchants come only from message evidence or the user. Brand marks appear only for recognised names. |
 | Base app works without ML | No model ships. `Categorizer(model = null)` is the default. |
-| Ambiguous entries are never silently discarded | Low-confidence entries are kept as SUGGESTED, and probable duplicates and suspected self-transfers are held for review. Unlinked refunds are counted and reported. |
+| Ambiguous entries are never silently discarded | Low-confidence entries are kept as SUGGESTED, and probable duplicates and suspected self-transfers are held for review. Unlinked refunds are counted, reported and listed for review. |
 | No destructive changes without migrations | Room uses explicit migrations only, with no destructive fallback. Migration 3 to 4 is additive and has a test. |
 
 ## 3. Deliberate policy choices
@@ -83,8 +83,8 @@ Presentation       Home · Activity · Insights · calendar · merchant pages ·
 
 Accounts (schema version 5) sit beside the ledger. Each entry has `accountId`, `counterAccountId` and `direction`.
 Accounts keep only the latest balance a message reported. Still to come (see the tracker): a general relationship
-table to replace the single `linkedTransactionId`, a review queue for unlinked refunds, and promotion of a pending
-message to posted.
+table to replace the single `linkedTransactionId`, and promotion of a pending message to posted. Refunds the
+processor couldn't link now go to a review list (`RefundMatcher` suggests, the user decides).
 
 ## 5. Schema changes
 

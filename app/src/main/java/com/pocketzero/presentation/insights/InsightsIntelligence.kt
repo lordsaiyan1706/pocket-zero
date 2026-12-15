@@ -69,6 +69,7 @@ data class InsightsActions(
     val setSavings: (Long?) -> Unit = {},
     val setShowPersonality: (Boolean) -> Unit = {},
     val setCountCardBills: (Boolean) -> Unit = {},
+    val openRefunds: () -> Unit = {},
 )
 
 private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)

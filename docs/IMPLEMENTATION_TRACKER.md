@@ -47,7 +47,7 @@ marks and payment-app badges", but its contents are the Phase 2 work.
 | Failed and pending messages never posted | Completed | Scenarios 10 and 18. |
 | Pending message promoted to posted | Not implemented | Pending messages are ignored, and the success message posts once. Linking the pending observation to the posted entry would add an audit trail but would not change any totals. |
 | General relationship table (refund, reversal, transfer pair, card settlement, split) | Not implemented | Today these links are `linkedTransactionId`, `duplicate_events` and the split tables. |
-| Unlinked-refund review queue | Not implemented | Unlinked refunds are counted and shown in Insights. A dedicated review list is next. |
+| Unlinked-refund review queue | Completed | Settings → Processing → Refunds to match, also reached from the unlinked-refunds line in Insights. Each refund shows up to three earlier purchases (same currency, within 180 days, enough left unrefunded), ranked by same reference, merchant, amount and account, and labelled with the reasons. Nothing links until the user taps Link. "Not from a purchase" keeps the refund unlinked and records the choice in its edit history, so it leaves the list. Tests: `RefundMatcherTest`, `RefundsReviewTest`. |
 | Transfer pair matching across two own accounts | Partially completed | Both sides are classified as transfers using the self-transfer wording and the user's account suffixes. The two sides are not yet linked to each other. |
 
 ## Phase 4: Merchant intelligence — Partially completed
@@ -76,6 +76,7 @@ marks and payment-app badges", but its contents are the Phase 2 work.
 | Automatic refund and reversal linking | Completed (pre-existing) | Scenarios 7, 8 and 9. |
 | Partial and multiple refunds against one purchase | Completed | Net spending can't go below zero for the period. |
 | Refund in a later period | Completed | Scenario 27. |
+| Review of refunds the app couldn't link | Completed | See Phase 3. A suggestion is never applied automatically. |
 | Pending → posted lifecycle states on entries | Not implemented | See Phase 3. |
 
 ## Phase 7: Central aggregation — Completed

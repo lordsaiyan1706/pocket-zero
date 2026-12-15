@@ -15,6 +15,7 @@ import com.pocketzero.domain.categorization.MerchantNormalizer
 import com.pocketzero.domain.ledger.Actor
 import com.pocketzero.domain.ledger.EditHistory
 import com.pocketzero.domain.ledger.HistoryEntry
+import com.pocketzero.domain.ledger.RefundMatcher
 import com.pocketzero.domain.models.DuplicateResolution
 import com.pocketzero.domain.models.PaymentMethod
 import com.pocketzero.domain.models.ReviewStatus
@@ -94,6 +95,21 @@ class TransactionRepository @Inject constructor(
             .filter { it.currency == refund.currency && it.amountMinor >= refund.amountMinor }
             .sortedWith(compareByDescending<Transaction> { it.merchantKey != null && it.merchantKey == refund.merchantKey }.thenByDescending { it.occurredAt })
             .take(50)
+
+    fun observeUnmatchedRefunds(): Flow<List<Transaction>> = dao.observeUnmatchedRefunds().map { l -> l.map { it.toDomain() } }
+
+    /** Ranked suggestions for the purchase a refund returns ([RefundMatcher]). */
+    suspend fun refundSuggestions(refund: Transaction): List<RefundMatcher.Candidate> = RefundMatcher.candidates(
+        refund,
+        dao.expensesBetween(refund.occurredAt - RefundMatcher.LOOKBACK_DAYS * DAY, refund.occurredAt).map { it.toDomain() },
+        dao.linkedRefunds().map { it.toDomain() },
+    )
+
+    /** The user says this refund isn't for a purchase in the ledger: it stays counted where it is and leaves the list. */
+    suspend fun keepRefundUnlinked(id: String, now: Long = System.currentTimeMillis()) = db.withTransaction {
+        dao.get(id) ?: return@withTransaction
+        dao.insertHistory(listOf(com.pocketzero.data.entities.TransactionHistoryEntity(UUID.randomUUID().toString(), id, "refund_review", null, "kept_unlinked", Actor.USER.name, now)))
+    }
 
     suspend fun addManual(entry: ManualEntry, now: Long = System.currentTimeMillis()): Transaction {
         val merchant = entry.merchant?.trim()?.takeIf { it.isNotEmpty() }

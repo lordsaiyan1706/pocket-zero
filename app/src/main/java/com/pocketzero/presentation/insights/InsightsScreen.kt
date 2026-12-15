@@ -57,6 +57,7 @@ fun InsightsScreen(
     onOpenTransaction: (String) -> Unit = {},
     onOpenMerchant: (String) -> Unit = {},
     onOpenCategory: (String, com.pocketzero.domain.insights.Cycle) -> Unit = { _, _ -> },
+    onOpenRefunds: () -> Unit = {},
 ) {
     val s by viewModel.state.collectAsStateWithLifecycle()
     val actions = androidx.compose.runtime.remember(viewModel) {
@@ -67,6 +68,7 @@ fun InsightsScreen(
             setEssential = { viewModel.setEssentialCategories(it) }, setSavings = { viewModel.setSavingsBalance(it) },
             setShowPersonality = { viewModel.setShowPersonality(it) },
             setCountCardBills = { viewModel.setCountCardBills(it) },
+            openRefunds = onOpenRefunds,
         )
     }
     InsightsContent(s, viewModel::previousMonth, viewModel::nextMonth, actions)
@@ -181,9 +183,15 @@ fun InsightsContent(
                     }
                     if (summary.refundsMinor > 0) {
                         Text(
-                            "Spent ${Formatters.money(summary.grossExpenseMinor, s.currency)} before ${Formatters.money(summary.refundsMinor, s.currency)} of refunds" +
-                                if (summary.refundsUnmatchedCount > 0) " (${summary.refundsUnmatchedCount} not linked to a purchase)" else "",
+                            "Spent ${Formatters.money(summary.grossExpenseMinor, s.currency)} before ${Formatters.money(summary.refundsMinor, s.currency)} of refunds",
                             style = Pz.type.bodySmall, color = Pz.colors.tertiary,
+                        )
+                    }
+                    if (summary.refundsUnmatchedCount > 0) {
+                        Text(
+                            "${summary.refundsUnmatchedCount} ${if (summary.refundsUnmatchedCount == 1) "refund isn't" else "refunds aren't"} linked to a purchase · MATCH",
+                            style = Pz.type.bodySmall, color = Pz.colors.secondary,
+                            modifier = Modifier.clickable(onClick = actions.openRefunds).padding(vertical = 4.dp),
                         )
                     }
                     if (summary.investedMinor > 0) {

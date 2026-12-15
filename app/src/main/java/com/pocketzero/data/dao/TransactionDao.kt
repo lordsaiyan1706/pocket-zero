@@ -80,6 +80,15 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE reviewStatus != 'CONFIRMED'")
     fun observeReviewCount(): Flow<Int>
 
+    /** Refunds not linked to a purchase, that the user hasn't already kept unlinked. */
+    @Query("SELECT * FROM transactions t WHERE t.transactionType IN ('REFUND','REVERSAL') AND t.linkedTransactionId IS NULL " +
+            "AND t.reviewStatus != 'SUGGESTED' AND NOT EXISTS (SELECT 1 FROM transaction_history h WHERE h.transactionId = t.id AND h.field = 'refund_review') " +
+            "ORDER BY t.transactionTime DESC")
+    fun observeUnmatchedRefunds(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE transactionType IN ('REFUND','REVERSAL') AND linkedTransactionId IS NOT NULL")
+    suspend fun linkedRefunds(): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE linkedTransactionId = :id")
     fun observeLinkedTo(id: String): Flow<List<TransactionEntity>>
 

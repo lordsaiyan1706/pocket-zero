@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT, CARD_BILLS, SMS, ACCOUNTS }
+enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT, CARD_BILLS, SMS, ACCOUNTS, REFUNDS }
 
 fun approvalLabel(m: ApprovalMode) = when (m) {
     ApprovalMode.STRICT -> "Careful"
@@ -57,6 +57,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
     val incomeSources by viewModel.incomeSources.collectAsStateWithLifecycle()
     val access by viewModel.access.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val unmatchedRefunds by viewModel.unmatchedRefunds.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(Unit) { viewModel.refresh(); onPauseOrDispose { } }
@@ -99,6 +100,12 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
                     subtitle = s.smsScannedUpTo?.let { "Scanned up to ${Formatters.fullDate(it)}" } ?: "Build your history from past SMS",
                     value = if (s.smsLive) "ON" else "OFF",
                     onClick = { onNavigate(SettingsDestination.SMS) },
+                )
+                SettingRow(
+                    "Refunds to match", icon = "arrow_in",
+                    subtitle = "Link refunds to the purchases they return",
+                    value = if (unmatchedRefunds > 0) "$unmatchedRefunds" else null,
+                    onClick = { onNavigate(SettingsDestination.REFUNDS) },
                 )
                 SettingRow("Duplicate detection", icon = "link", subtitle = "History and items to review", onClick = { onNavigate(SettingsDestination.DUPLICATES) })
             }

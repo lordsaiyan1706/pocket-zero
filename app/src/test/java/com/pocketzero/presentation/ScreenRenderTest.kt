@@ -241,6 +241,32 @@ class ScreenRenderTest {
         )
     }
 
+    @Test fun refundsReview() = capture("refunds_review") {
+        val purchase = tx("p1", 1_500_00, "Myntra", com.pocketzero.domain.categorization.CategoryIds.SHOPPING, TransactionType.EXPENSE, 4, 10, 0)
+        val refund = tx("r1", 400_00, "Myntra", com.pocketzero.domain.categorization.CategoryIds.SHOPPING, TransactionType.REFUND, 8, 10, 0)
+        val other = tx("r2", 250_00, "Nykaa", com.pocketzero.domain.categorization.CategoryIds.PERSONAL_CARE, TransactionType.REFUND, 9, 11, 0)
+        com.pocketzero.presentation.review.RefundsReviewContent(
+            com.pocketzero.presentation.review.RefundsReviewState(
+                true,
+                listOf(
+                    com.pocketzero.presentation.review.RefundItem(
+                        refund,
+                        listOf(
+                            RefundMatcherCandidate(purchase, listOf(com.pocketzero.domain.ledger.RefundMatcher.Reason.SAME_MERCHANT, com.pocketzero.domain.ledger.RefundMatcher.Reason.SAME_ACCOUNT)),
+                            RefundMatcherCandidate(purchase.copy(id = "p2", amountMinor = 1_000_00, occurredAt = purchase.occurredAt - 2 * 86_400_000L), listOf(com.pocketzero.domain.ledger.RefundMatcher.Reason.SAME_MERCHANT)),
+                        ),
+                    ),
+                    com.pocketzero.presentation.review.RefundItem(other, emptyList()),
+                ),
+                categories,
+            ),
+            {}, {}, { _, _ -> }, {},
+        )
+    }
+
+    private fun RefundMatcherCandidate(p: Transaction, r: List<com.pocketzero.domain.ledger.RefundMatcher.Reason>) =
+        com.pocketzero.domain.ledger.RefundMatcher.Candidate(p, r, p.amountMinor, 0)
+
     /** "Why this category?" under the category row. */
     @Test fun detailWhy() = capture("detail_why") {
         Column {

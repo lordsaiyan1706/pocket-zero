@@ -36,6 +36,9 @@ class SettingsViewModel @Inject constructor(
     categoryRepo: CategoryRepository,
     private val transactions: com.pocketzero.data.repositories.TransactionRepository,
 ) : AndroidViewModel(app) {
+    val unmatchedRefunds: StateFlow<Int> = transactions.observeUnmatchedRefunds().map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     /** Larger recent payees, as quick picks for a card bill rule: name and total over the last 90 days. */
     val cardBillSuggestions: StateFlow<List<Pair<String, Long>>> = transactions
         .observeSince(System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000)
