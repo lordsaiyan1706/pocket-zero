@@ -180,6 +180,7 @@ fun MainNavigation() {
                     onOpenReview = { nav.navigate(Routes.activity(ActivityKind.PENDING)) { launchSingleTop = true } },
                     onOpenSettings = { nav.navigateTab(Routes.SETTINGS) },
                     onOpenAutomation = { nav.navigate(Routes.settings(SettingsDestination.AUTOMATION)) },
+                    onOpenSms = { nav.navigate(Routes.settings(SettingsDestination.SMS)) },
                 )
             }
             composable(
@@ -272,6 +273,9 @@ fun MainNavigation() {
             composable(Routes.settings(SettingsDestination.IDENTITY)) { IdentityScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
             composable(Routes.settings(SettingsDestination.PRIVACY)) { PrivacyScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
             composable(Routes.settings(SettingsDestination.SIMULATOR)) { SimulatorScreen(hiltViewModel(), onBack = { nav.popBackStack() }) }
+            composable(Routes.settings(SettingsDestination.SMS)) {
+                com.pocketzero.presentation.settings.SmsScreen(hiltViewModel(), onBack = { nav.popBackStack() })
+            }
             composable(Routes.settings(SettingsDestination.CARD_BILLS)) {
                 com.pocketzero.presentation.settings.CardBillsScreen(hiltViewModel(), onBack = { nav.popBackStack() })
             }

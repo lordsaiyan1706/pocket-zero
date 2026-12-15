@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT, CARD_BILLS }
+enum class SettingsDestination { AUTOMATION, SOURCES, DUPLICATES, IDENTITY, PRIVACY, SIMULATOR, STATEMENT_IMPORT, CARD_BILLS, SMS }
 
 fun approvalLabel(m: ApprovalMode) = when (m) {
     ApprovalMode.STRICT -> "Careful"
@@ -94,6 +94,12 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
                 ToggleRow("Automatic capture", s.automationEnabled, viewModel::setAutomation, subtitle = "Record payments from notifications", icon = "spark", enabled = access)
                 SettingRow("Status and test", icon = "flask", subtitle = "Check detection works end to end", onClick = { onNavigate(SettingsDestination.AUTOMATION) })
                 SettingRow("Notification sources", icon = "activity", value = "${s.enabledSources.size}", onClick = { onNavigate(SettingsDestination.SOURCES) })
+                SettingRow(
+                    "Bank SMS", icon = "sms",
+                    subtitle = s.smsScannedUpTo?.let { "Scanned up to ${Formatters.fullDate(it)}" } ?: "Build your history from past SMS",
+                    value = if (s.smsLive) "ON" else "OFF",
+                    onClick = { onNavigate(SettingsDestination.SMS) },
+                )
                 SettingRow("Duplicate detection", icon = "link", subtitle = "History and items to review", onClick = { onNavigate(SettingsDestination.DUPLICATES) })
             }
             SettingsPanel("Processing") {

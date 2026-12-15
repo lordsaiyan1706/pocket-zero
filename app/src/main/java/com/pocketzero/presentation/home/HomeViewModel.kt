@@ -16,6 +16,7 @@ import com.pocketzero.notification.AutomationState
 import com.pocketzero.notification.NotificationAccess
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +57,8 @@ data class HomeUiState(
     val automation: AutomationUi = AutomationUi(),
     /** The current spending cycle (calendar month unless the user chose another start). */
     val cycle: com.pocketzero.domain.insights.Cycle = com.pocketzero.domain.insights.Cycle.of(YearMonth.from(today)),
+    /** Suggest an SMS history scan (until done or dismissed). */
+    val showSmsPrompt: Boolean = false,
 ) {
     /** Percentage change vs the same days of last month; null when there is nothing to compare. */
     val changePercent: Int?
@@ -74,7 +77,7 @@ class HomeViewModel @Inject constructor(
     transactions: TransactionRepository,
     duplicates: DuplicateRepository,
     categories: CategoryRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     state: AutomationState,
     private val insights: InsightsCalculator,
     splits: com.pocketzero.data.repositories.SplitsRepository,
@@ -84,6 +87,8 @@ class HomeViewModel @Inject constructor(
     private val zone = ZoneId.systemDefault()
     private val refresh = MutableStateFlow(0)
     private val access = MutableStateFlow(NotificationAccess.isGranted(app))
+
+    fun dismissSmsPrompt() = viewModelScope.launch { settings.setSmsPromptDismissed(true) }
 
     fun onResume() {
         access.value = NotificationAccess.isGranted(getApplication())
@@ -140,6 +145,7 @@ class HomeViewModel @Inject constructor(
             month = insights.cycle(effective, cycle, today, rules),
             previousToDate = insights.previousCycleComparable(effective, cycle, calendar, today, rules),
             cycle = cycle,
+            showSmsPrompt = s.onboardingComplete && s.smsScannedUpTo == null && !s.smsPromptDismissed,
             budgetMinor = s.monthlyBudgetMinor,
             estimatedBalanceMinor = bal,
             recent = txs.take(8),

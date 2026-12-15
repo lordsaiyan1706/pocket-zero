@@ -5,6 +5,12 @@
     <!-- Only used to post the user-initiated "test detection" notification. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Bank SMS: read on the phone only, after a disclosure screen. Google Play: "SMS-based money management";
+         requires the Permissions Declaration Form. Nothing is uploaded. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- SMS is optional: devices without telephony (tablets, Chromebooks) still get notification capture. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- Lets the "add another app" source picker list launcher apps on Android 11+ without QUERY_ALL_PACKAGES. -->
     <queries>
@@ -61,5 +67,14 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+        <!-- New bank SMS. Only acts when the user turned on "Read new bank SMS". -->
+        <receiver
+            android:name=".sms.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

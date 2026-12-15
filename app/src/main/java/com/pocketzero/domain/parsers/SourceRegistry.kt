@@ -45,11 +45,14 @@ object SourceRegistry {
     const val SIMULATOR_PACKAGE = "pocketzero.simulator"
     /** Source of transactions imported from a bank statement file. */
     const val STATEMENT_PACKAGE = "pocketzero.statement"
+    /** SMS read directly from the inbox (history scan) or received live, with the user's permission. */
+    const val SMS_PACKAGE = "pocketzero.sms"
 
     fun identify(packageName: String): SourceApp = byPackage[packageName]
         ?: when (packageName) {
             SIMULATOR_PACKAGE -> SourceApp(packageName, "Simulator", SourceType.SIMULATOR)
             STATEMENT_PACKAGE -> SourceApp(packageName, "Bank statement", SourceType.STATEMENT)
+            SMS_PACKAGE -> SourceApp(packageName, "SMS", SourceType.SMS_NOTIFICATION)
             else -> SourceApp(packageName, packageName, SourceType.UNKNOWN)
         }
 

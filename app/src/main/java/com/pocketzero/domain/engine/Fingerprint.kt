@@ -9,4 +9,7 @@ object Fingerprint {
         val digest = MessageDigest.getInstance("SHA-256").digest("$packageName|$normalized".toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
+
+    /** SMS fingerprint: the message body only, whichever way it reached the app. */
+    fun ofSms(body: String): String = of("sms", body)
 }

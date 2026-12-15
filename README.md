@@ -19,7 +19,8 @@ sans fonts, so no font files are bundled.
 ## What it does
 
 - **Automatic capture.** A `NotificationListenerService` reads notifications from the sources you enable.
-  Bank SMS are read through your messaging app's notification, so no SMS permission is requested.
+  Bank SMS are read through your messaging app's notification. Optionally, with SMS permission, Pocket Zero also reads
+  past bank SMS to fill in your history (reviewed before import) and new ones as they arrive. See [docs/SMS.md](docs/SMS.md).
 - **Layered parsing.** Source-specific rules, then a generic regex parser, then a fallback parser.
   Low-confidence results are never confirmed automatically. Missing fields stay empty and nothing is invented.
 - **Classification.** Expense, income, refund, reversal, transfer, cash withdrawal and credit-card bill payment.

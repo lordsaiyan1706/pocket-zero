@@ -73,7 +73,10 @@ class TransactionProcessor(
         val source = SourceRegistry.identify(raw.packageName)
         val text = raw.combinedText()
         if (text.isBlank()) return ProcessingResult(ProcessingStatus.IGNORED_NOT_TRANSACTION)
-        val fingerprint = Fingerprint.of(raw.packageName, text)
+        // A bank SMS can arrive twice: as the messaging app's notification and from the SMS inbox (live or in a history
+        // scan). Its fingerprint uses the message body alone so both are recognised as one message.
+        val isSms = source.type == SourceType.SMS_NOTIFICATION
+        val fingerprint = if (isSms) Fingerprint.ofSms(raw.bodyText()) else Fingerprint.of(raw.packageName, text)
 
         val sender = if (source.type == SourceType.SMS_NOTIFICATION) Reporter.normalizeSmsSender(raw.title) else null
         val reporterId = Reporter.id(raw.packageName, sender)
@@ -81,9 +84,10 @@ class TransactionProcessor(
         fun event(status: ProcessingStatus, linked: String? = null) =
             NotificationEvent(newId(), fingerprint, raw.key, raw.packageName, raw.postedAt, now, linked, status)
 
-        // Identical notification text seen before.
-        if (!dryRun) {
-            store.findEventByFingerprint(fingerprint, now - REPOST_LOOKBACK_MS)?.let { previous ->
+        // Identical notification text seen before. Checked in dry runs too (read-only), so previews show what's
+        // already recorded. SMS look back without limit: a history scan meets messages processed months ago.
+        run {
+            store.findEventByFingerprint(fingerprint, if (isSms) 0L else now - REPOST_LOOKBACK_MS)?.let { previous ->
                 val sameKey = previous.notificationKey != null && previous.notificationKey == raw.key
                 val gap = abs(raw.postedAt - previous.postedAt)
                 val linked = previous.linkedTransactionId
@@ -94,10 +98,12 @@ class TransactionProcessor(
                     // The app posted the same message twice: one transaction, log the prevented duplicate.
                     gap <= SAME_NOTIFICATION_WINDOW_MS -> {
                         if (linked != null) {
-                            store.insertDuplicateEvent(
-                                DuplicateEvent(newId(), linked, null, fingerprint, reporterId, DuplicateReason.SAME_NOTIFICATION, 1.0, now, DuplicateResolution.AUTO_MERGED),
-                            )
-                            store.insertNotificationEvent(event(ProcessingStatus.MERGED_DUPLICATE, linked))
+                            if (!dryRun) {
+                                store.insertDuplicateEvent(
+                                    DuplicateEvent(newId(), linked, null, fingerprint, reporterId, DuplicateReason.SAME_NOTIFICATION, 1.0, now, DuplicateResolution.AUTO_MERGED),
+                                )
+                                store.insertNotificationEvent(event(ProcessingStatus.MERGED_DUPLICATE, linked))
+                            }
                             return ProcessingResult(ProcessingStatus.MERGED_DUPLICATE, matchedExisting = store.getTransaction(linked), duplicateReason = DuplicateReason.SAME_NOTIFICATION)
                         }
                         return ProcessingResult(previous.status)
@@ -131,8 +137,10 @@ class TransactionProcessor(
         val (occurredAt, timeSource) = resolveTime(parsed, raw.postedAt)
         val confidence = ConfidenceScorer.score(parsed, type, source.type)
         val level = ConfidenceScorer.level(confidence)
-        val displayMerchant = parsed.merchant?.let(MerchantExtractor::prettify)
-        val merchantKey = MerchantNormalizer.key(parsed.merchant ?: parsed.counterpartyVpa)
+        // An ATM's machine code ("ATM S1ANMU23") isn't a merchant: cash withdrawals show as "Cash withdrawal".
+        val merchantName = parsed.merchant?.takeUnless { type == TransactionType.CASH_WITHDRAWAL && Regex("(?i)\\batm\\b|\\d").containsMatchIn(it) }
+        val displayMerchant = merchantName?.let(MerchantExtractor::prettify)
+        val merchantKey = MerchantNormalizer.key(merchantName ?: parsed.counterpartyVpa.takeIf { type != TransactionType.CASH_WITHDRAWAL })
 
         val candidate = TransactionCandidate(
             amountMinor = parsed.amountMinor,

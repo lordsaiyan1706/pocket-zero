@@ -54,4 +54,5 @@ object EngineModule {
 @InstallIn(SingletonComponent::class)
 abstract class BindingsModule {
     @Binds abstract fun ledgerStore(impl: RoomLedgerStore): LedgerStore
+    @Binds abstract fun smsSource(impl: com.pocketzero.sms.AndroidSmsInbox): com.pocketzero.sms.SmsSource
 }

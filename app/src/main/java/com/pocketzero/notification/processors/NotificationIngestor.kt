@@ -60,7 +60,8 @@ class NotificationIngestor @Inject constructor(
     private suspend fun handle(n: RawNotification) {
         val s = settings.current()
         if (!s.automationEnabled || !s.onboardingComplete) return
-        if (!s.isSourceEnabled(n.packageName)) return
+        // Live SMS have their own switch; other sources follow the user's source list.
+        if (n.packageName == SourceRegistry.SMS_PACKAGE) { if (!s.smsLive) return } else if (!s.isSourceEnabled(n.packageName)) return
         val result = processor.process(n, s.engineSettings())
         if (result.status !in QUIET_STATUSES) state.recordCapture(System.currentTimeMillis(), result)
         Log.d(TAG, "status=${result.status}")

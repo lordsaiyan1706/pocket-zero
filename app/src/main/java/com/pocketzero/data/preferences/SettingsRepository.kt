@@ -67,6 +67,12 @@ data class AppSettings(
     val savingsBalanceMinor: Long? = null,
     /** Insights: show the playful "spending personality" card. */
     val showPersonality: Boolean = true,
+    /** Read new bank SMS as they arrive (needs RECEIVE_SMS). */
+    val smsLive: Boolean = false,
+    /** The SMS inbox has been scanned up to this date (epoch ms); the next scan starts after it. */
+    val smsScannedUpTo: Long? = null,
+    /** The Home card suggesting an SMS history scan was dismissed. */
+    val smsPromptDismissed: Boolean = false,
     /** Developer option: show "Import bank statement" in Your data. */
     val statementImport: Boolean = false,
     /** The first-launch identity animation has played (it never plays again). */
@@ -113,6 +119,9 @@ class SettingsRepository @Inject constructor(
         val cardBillPayees = stringSetPreferencesKey("card_bill_payees")
         val developer = booleanPreferencesKey("developer_mode")
         val statementImport = booleanPreferencesKey("statement_import")
+        val smsLive = booleanPreferencesKey("sms_live")
+        val smsScannedUpTo = longPreferencesKey("sms_scanned_up_to")
+        val smsPromptDismissed = booleanPreferencesKey("sms_prompt_dismissed")
         val smallPurchase = longPreferencesKey("small_purchase_minor")
         val dismissedRecurring = stringSetPreferencesKey("dismissed_recurring")
         val essential = stringSetPreferencesKey("essential_categories")
@@ -152,6 +161,9 @@ class SettingsRepository @Inject constructor(
                 cardBillPayees = p[Keys.cardBillPayees] ?: d.cardBillPayees,
                 developerMode = p[Keys.developer] ?: d.developerMode,
                 statementImport = p[Keys.statementImport] ?: d.statementImport,
+                smsLive = p[Keys.smsLive] ?: d.smsLive,
+                smsScannedUpTo = p[Keys.smsScannedUpTo],
+                smsPromptDismissed = p[Keys.smsPromptDismissed] ?: d.smsPromptDismissed,
                 smallPurchaseMinor = p[Keys.smallPurchase] ?: d.smallPurchaseMinor,
                 dismissedRecurring = p[Keys.dismissedRecurring] ?: d.dismissedRecurring,
                 essentialCategories = p[Keys.essential],
@@ -214,6 +226,9 @@ class SettingsRepository @Inject constructor(
     suspend fun removeCardBillPayee(rule: String) = edit { it[Keys.cardBillPayees] = (it[Keys.cardBillPayees] ?: emptySet()) - rule }
     suspend fun setDeveloperMode(v: Boolean) = edit { it[Keys.developer] = v }
     suspend fun setStatementImport(v: Boolean) = edit { it[Keys.statementImport] = v }
+    suspend fun setSmsLive(v: Boolean) = edit { it[Keys.smsLive] = v }
+    suspend fun setSmsScannedUpTo(v: Long) = edit { it[Keys.smsScannedUpTo] = maxOf(v, it[Keys.smsScannedUpTo] ?: 0L) }
+    suspend fun setSmsPromptDismissed(v: Boolean) = edit { it[Keys.smsPromptDismissed] = v }
     suspend fun setSmallPurchaseMinor(v: Long) = edit { it[Keys.smallPurchase] = v }
     suspend fun dismissRecurring(key: String) = edit { it[Keys.dismissedRecurring] = (it[Keys.dismissedRecurring] ?: emptySet()) + key }
     suspend fun restoreDismissedRecurring() = edit { it.remove(Keys.dismissedRecurring) }

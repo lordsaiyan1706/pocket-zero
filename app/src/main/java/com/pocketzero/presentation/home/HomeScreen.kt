@@ -76,13 +76,14 @@ fun HomeScreen(
     onOpenReview: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAutomation: () -> Unit,
+    onOpenSms: () -> Unit = {},
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.onResume()
         onPauseOrDispose { }
     }
-    HomeContent(ui, onOpenTransaction, onSeeAll, onOpenReview, onOpenSettings, onOpenAutomation)
+    HomeContent(ui, onOpenTransaction, onSeeAll, onOpenReview, onOpenSettings, onOpenAutomation, onOpenSms, viewModel::dismissSmsPrompt)
 }
 
 @Composable
@@ -93,11 +94,14 @@ fun HomeContent(
     onOpenReview: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAutomation: () -> Unit,
+    onOpenSms: () -> Unit = {},
+    onDismissSms: () -> Unit = {},
 ) {
     LazyColumn(Modifier.fillMaxSize()) {
         item { Header(ui, onOpenSettings) }
         item { SpendHero(ui) }
         if (ui.pendingReview > 0) item { ReviewBanner(ui.pendingReview, onOpenReview) }
+        if (ui.showSmsPrompt) item { SmsPrompt(onOpenSms, onDismissSms) }
         item { Breakdown(ui) }
         item { AutomationCard(ui.automation, onOpenAutomation) }
         item {
@@ -205,6 +209,30 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
             style = Pz.type.body, color = Pz.colors.primary, modifier = Modifier.weight(1f),
         )
         Text("REVIEW", style = Pz.type.label, color = Pz.colors.primary)
+    }
+}
+
+/** One-time suggestion to build history from past bank SMS. */
+@Composable
+private fun SmsPrompt(onOpen: () -> Unit, onDismiss: () -> Unit) {
+    Column(
+        Modifier.padding(horizontal = Spacing.screen).padding(top = Spacing.md).fillMaxWidth()
+            .pzSurface(Elevation.Raised, RoundedCornerShape(14.dp)).padding(Spacing.md),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.pocketzero.presentation.components.AppIcon("sms", size = 18.dp, color = Pz.colors.secondary)
+            Spacer(Modifier.width(Spacing.sm))
+            Text("Fill in your history from bank SMS", style = Pz.type.title, color = Pz.colors.primary)
+        }
+        Text(
+            "Read past messages from your bank and cards, on this phone, and review them before anything is added.",
+            style = Pz.type.bodySmall, color = Pz.colors.secondary, modifier = Modifier.padding(top = 4.dp),
+        )
+        Spacer(Modifier.height(Spacing.md))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.pocketzero.presentation.components.PrimaryButton("Scan SMS", onOpen, Modifier.weight(1f))
+            com.pocketzero.presentation.components.SecondaryButton("Not now", onDismiss, Modifier.weight(1f))
+        }
     }
 }
 
