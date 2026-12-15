@@ -1,5 +1,6 @@
 package com.pocketzero.presentation.insights
 
+import com.pocketzero.data.preferences.spendingRules
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pocketzero.data.preferences.SettingsRepository
@@ -121,7 +122,7 @@ class InsightsViewModel @Inject constructor(
     val state: StateFlow<InsightsState> = combine(history, selected, settings.settings, categories.categories, splitsSnapshot) { realTxs, anchor, s, cats, shared ->
         val txs = com.pocketzero.domain.splits.PersonalAccounting.effectiveTransactions(realTxs, shared.expenses, shared.settlements, shared.me?.id)
         val today = LocalDate.now(zone)
-        val rules = SpendingRules(s.currency, s.countCashAsSpending, s.countCardBills)
+        val rules = s.spendingRules()
         val calendar = com.pocketzero.domain.insights.Cycles.calendar(s.cycleMode, s.cycleStartDay, s.salarySource, realTxs, today, zone)
         val cycle = calendar.cycleOf(minOf(anchor, today))
         val month = cycle.labelMonth

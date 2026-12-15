@@ -107,6 +107,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onNavigate: (SettingsDestinatio
                 SettingRow("Automatic approval", value = approvalLabel(s.approvalMode), onClick = { dialog = "approval" })
                 SettingRow("Duplicate time window", value = "${s.duplicateWindowMinutes} min", onClick = { dialog = "window" })
                 ToggleRow("Count cash withdrawals as spending", s.countCashAsSpending, viewModel::setCountCash)
+                ToggleRow(
+                    "Count investments as spending", s.countInvestments, viewModel::setCountInvestments,
+                    subtitle = "SIPs and funds are kept apart from spending unless this is on",
+                )
                 SettingRow(
                     "Credit card bills", icon = "card",
                     subtitle = if (s.cardBillPayees.isEmpty()) "How bills are counted, and your payee rules" else "${s.cardBillPayees.size} payee ${if (s.cardBillPayees.size == 1) "rule" else "rules"}",

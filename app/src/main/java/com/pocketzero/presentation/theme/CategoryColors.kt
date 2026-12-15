@@ -29,6 +29,8 @@ object CategoryColors {
         CategoryIds.PERSONAL_CARE to Tone(0xFF4F7C68, 0xFF9CC6B3), // sage
         CategoryIds.CASH to Tone(0xFF5E6A57, 0xFFAAB6A4),          // banknote grey-green
         CategoryIds.CARD_BILL to Tone(0xFF55606E, 0xFFA5AFBC),     // steel
+        CategoryIds.INVESTMENTS to Tone(0xFF2F6B4F, 0xFF86C2A2),   // bottle green
+        CategoryIds.LOANS to Tone(0xFF6B4A6E, 0xFFB79BBB),         // mauve
     )
 
     /** Hues for categories the user created, picked by id so each keeps its colour. */

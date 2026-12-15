@@ -23,6 +23,9 @@ object CategoryIds {
     const val OTHERS = "others"
     /** Credit card bill payments, when the user counts card bills as spending. */
     const val CARD_BILL = "card_bill"
+    const val INVESTMENTS = "investments"
+    /** EMIs and loan repayments. */
+    const val LOANS = "loans"
 }
 
 object DefaultCategories {
@@ -45,6 +48,8 @@ object DefaultCategories {
         Category(CategoryIds.INCOME, "Income", "arrow_in", CategoryType.INCOME, true, 15),
         Category(CategoryIds.OTHERS, "Others", "dot", CategoryType.EXPENSE, true, 16),
         Category(CategoryIds.CARD_BILL, "Credit card bill", "card", CategoryType.EXPENSE, true, 17),
+        Category(CategoryIds.INVESTMENTS, "Investments", "insights", CategoryType.NEUTRAL, true, 18),
+        Category(CategoryIds.LOANS, "EMI & Loans", "bank", CategoryType.EXPENSE, true, 19),
     )
 }
 
@@ -86,5 +91,6 @@ object BuiltInMerchantMap {
         Regex("\\b(?:subscription|renewal|membership)\\b") to CategoryIds.SUBSCRIPTIONS,
         Regex("\\b(?:tuition|school fee|college fee|course)\\b") to CategoryIds.EDUCATION,
         Regex("\\b(?:rent)\\b") to CategoryIds.RENT,
+        Regex("\\b(?:emi|loan (?:repayment|instal+ment|emi)|instal+ment (?:of|for) .{0,20}loan)\\b") to CategoryIds.LOANS,
     )
 }

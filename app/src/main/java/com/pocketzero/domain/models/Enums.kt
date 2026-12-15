@@ -9,6 +9,14 @@ enum class TransactionType {
     CASH_WITHDRAWAL,
     CREDIT_CARD_PAYMENT,
     REVERSAL,
+    /** Money put into an investment (SIP, mutual fund, stocks). Spending only if the user counts investments. */
+    INVESTMENT,
+    /** Proceeds of selling or redeeming an investment: money in, but not income. */
+    INVESTMENT_RETURN,
+    /** A loan paid out to the user: money in, but a liability, not income. */
+    LOAN_DISBURSEMENT,
+    /** A credit taken back (e.g. a salary credited by mistake and reversed): reduces income. */
+    INCOME_REVERSAL,
     UNKNOWN;
 
     /** Money left the user's pocket in a way that counts as spending (before refunds). */

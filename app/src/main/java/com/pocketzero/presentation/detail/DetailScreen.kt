@@ -70,6 +70,10 @@ fun typeLabel(t: TransactionType) = when (t) {
     TransactionType.CASH_WITHDRAWAL -> "Cash withdrawal"
     TransactionType.CREDIT_CARD_PAYMENT -> "Card bill payment"
     TransactionType.REVERSAL -> "Reversal"
+    TransactionType.INVESTMENT -> "Investment"
+    TransactionType.INVESTMENT_RETURN -> "Investment proceeds"
+    TransactionType.LOAN_DISBURSEMENT -> "Loan received"
+    TransactionType.INCOME_REVERSAL -> "Income reversed"
     TransactionType.UNKNOWN -> "Unclassified"
 }
 

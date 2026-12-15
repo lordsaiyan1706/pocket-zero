@@ -20,15 +20,49 @@ data class SpendingRules(
      * and card refunds are then left out, so the same money is never counted twice.
      */
     val countCardBills: Boolean = false,
+    /** Count investments (SIPs, mutual funds, deposits) as spending. */
+    val countInvestments: Boolean = false,
 ) {
     private fun cardSide(t: Transaction) = t.paymentMethod == PaymentMethod.CREDIT_CARD
+    private fun counted(t: Transaction) = t.reviewStatus.countsInTotals && t.currency == primaryCurrency
 
-    /** A spending transaction (before refunds), in the primary currency and confirmed. */
-    fun isSpending(t: Transaction): Boolean = t.reviewStatus.countsInTotals && t.currency == primaryCurrency && when (t.type) {
-        TransactionType.EXPENSE -> !(countCardBills && cardSide(t))
+    /**
+     * A spending transaction (before refunds), in the primary currency and confirmed. A payment the user filed under
+     * Transfers (money sent to a person) is money out but not spending; one filed under Investments follows the
+     * investment setting.
+     */
+    fun isSpending(t: Transaction): Boolean = counted(t) && when (t.type) {
+        TransactionType.EXPENSE -> when (t.categoryId) {
+            CategoryIds.TRANSFERS -> false
+            CategoryIds.INVESTMENTS -> countInvestments
+            else -> !(countCardBills && cardSide(t))
+        }
         TransactionType.CASH_WITHDRAWAL -> countCashAsSpending
         TransactionType.CREDIT_CARD_PAYMENT -> countCardBills
+        TransactionType.INVESTMENT -> countInvestments
         else -> false
+    }
+
+    fun isIncome(t: Transaction): Boolean = counted(t) && t.type == TransactionType.INCOME
+    fun isIncomeReversal(t: Transaction): Boolean = counted(t) && t.type == TransactionType.INCOME_REVERSAL
+
+    /**
+     * Consolidated cash flow across the user's own accounts, in signed minor units: money that came in (+) or went
+     * out (−). Own-account transfers cancel out. Card purchases count when made and the bill settles them, unless
+     * card bills are counted instead of card purchases; then the bill is the outflow. Refunds, investment proceeds
+     * and loans received are money in, though none of them is income.
+     */
+    fun cashFlow(t: Transaction): Long {
+        if (!counted(t)) return 0
+        val a = t.amountMinor
+        return when (t.type) {
+            TransactionType.EXPENSE -> if (countCardBills && cardSide(t)) 0 else -a
+            TransactionType.CASH_WITHDRAWAL, TransactionType.INVESTMENT, TransactionType.INCOME_REVERSAL -> -a
+            TransactionType.CREDIT_CARD_PAYMENT -> if (countCardBills) -a else 0
+            TransactionType.INCOME, TransactionType.INVESTMENT_RETURN, TransactionType.LOAN_DISBURSEMENT -> a
+            TransactionType.REFUND, TransactionType.REVERSAL -> if (countCardBills && cardSide(t)) 0 else a
+            TransactionType.TRANSFER, TransactionType.UNKNOWN -> 0
+        }
     }
 
     fun isRefund(t: Transaction): Boolean = t.reviewStatus.countsInTotals && t.currency == primaryCurrency &&
@@ -49,6 +83,7 @@ data class PeriodSummary(
     val spentMinor: Long,
     val grossExpenseMinor: Long,
     val refundsMinor: Long,
+    /** Income credited, less income reversed. Investment proceeds, loans received and refunds are not income. */
     val incomeMinor: Long,
     val transfersMinor: Long,
     val byCategory: List<CategoryAmount>,
@@ -58,7 +93,17 @@ data class PeriodSummary(
     val highestDay: DayAmount?,
     val countedTransactions: Int,
     val foreignCurrencyExcluded: Int,
-)
+    /** Money into and out of the user's own accounts (see [SpendingRules.cashFlow]). */
+    val cashInMinor: Long = 0,
+    val cashOutMinor: Long = 0,
+    /** Put into investments (whether or not counted as spending). */
+    val investedMinor: Long = 0,
+    /** Refunds in the period that are linked to the purchase they return, and those that aren't. */
+    val refundsMatchedMinor: Long = 0,
+    val refundsUnmatchedCount: Int = 0,
+) {
+    val netCashFlowMinor: Long get() = cashInMinor - cashOutMinor
+}
 
 /**
  * All figures come from stored transactions only. Suggested (unconfirmed) entries, transfers, credit-card bill
@@ -75,6 +120,9 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         rules: SpendingRules,
         daysForAverage: Int = (toInclusive.toEpochDay() - from.toEpochDay() + 1).toInt(),
     ): PeriodSummary {
+        val byId = transactions.associateBy { it.id }
+        /** The purchase a refund returns, when it is linked to one that counts as spending. */
+        fun originalOf(r: Transaction): Transaction? = r.linkedTransactionId?.let(byId::get)?.takeIf(rules::isSpending)
         val inRange = transactions.filter { it.reviewStatus.countsInTotals && dateOf(it) in from..toInclusive }
         val counted = inRange.filter { it.currency == rules.primaryCurrency }
         val foreign = inRange.size - counted.size
@@ -83,11 +131,21 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
         var refunds = 0L
         var income = 0L
         var transfers = 0L
+        var cashIn = 0L
+        var cashOut = 0L
+        var invested = 0L
+        var refundsMatched = 0L
+        var refundsUnmatched = 0
         val byCategory = HashMap<String, Long>()
         val byMerchant = HashMap<String, Triple<String, Long, Int>>()
         val byDay = HashMap<LocalDate, Long>()
 
         for (t in counted) {
+            val flow = rules.cashFlow(t)
+            if (flow > 0) cashIn += flow else cashOut -= flow
+            if (t.type == TransactionType.INVESTMENT ||
+                (t.type == TransactionType.EXPENSE && t.categoryId == CategoryIds.INVESTMENTS)
+            ) invested += t.amountMinor
             when {
                 rules.isSpending(t) -> {
                     gross += t.amountMinor
@@ -100,16 +158,39 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
                     }
                 }
                 rules.isRefund(t) -> {
-                    refunds += t.amountMinor
-                    if (t.categoryId != CategoryIds.INCOME && t.categoryId != CategoryIds.TRANSFERS) {
-                        byCategory.merge(t.categoryId, -t.amountMinor, Long::plus)
+                    val original = originalOf(t)
+                    when {
+                        // Belongs to a purchase in another period: that period's net spending is restated instead.
+                        original != null && dateOf(original) !in from..toInclusive -> Unit
+                        original != null -> {
+                            refunds += t.amountMinor
+                            refundsMatched += t.amountMinor
+                            byCategory.merge(rules.categoryOf(original), -t.amountMinor, Long::plus)
+                        }
+                        else -> {
+                            refunds += t.amountMinor
+                            refundsUnmatched++
+                            if (t.categoryId != CategoryIds.INCOME && t.categoryId != CategoryIds.TRANSFERS) {
+                                byCategory.merge(t.categoryId, -t.amountMinor, Long::plus)
+                            }
+                        }
                     }
                 }
                 t.type == TransactionType.INCOME -> income += t.amountMinor
+                t.type == TransactionType.INCOME_REVERSAL -> income -= t.amountMinor
                 t.type == TransactionType.TRANSFER || t.type == TransactionType.CREDIT_CARD_PAYMENT ||
                     t.type == TransactionType.CASH_WITHDRAWAL -> transfers += t.amountMinor
                 else -> Unit
             }
+        }
+        // Refunds that arrived after this period for purchases made in it.
+        for (t in transactions) {
+            if (!rules.isRefund(t) || dateOf(t) in from..toInclusive) continue
+            val original = originalOf(t) ?: continue
+            if (dateOf(original) !in from..toInclusive) continue
+            refunds += t.amountMinor
+            refundsMatched += t.amountMinor
+            byCategory.merge(rules.categoryOf(original), -t.amountMinor, Long::plus)
         }
         val spent = (gross - refunds).coerceAtLeast(0)
         val categoryTotal = byCategory.values.filter { it > 0 }.sum().coerceAtLeast(1)
@@ -128,7 +209,7 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
             spentMinor = spent,
             grossExpenseMinor = gross,
             refundsMinor = refunds,
-            incomeMinor = income,
+            incomeMinor = income.coerceAtLeast(0),
             transfersMinor = transfers,
             byCategory = categories,
             topMerchants = merchants,
@@ -137,6 +218,11 @@ class InsightsCalculator(private val zone: ZoneId = ZoneId.systemDefault()) {
             highestDay = highest,
             countedTransactions = counted.size,
             foreignCurrencyExcluded = foreign,
+            cashInMinor = cashIn,
+            cashOutMinor = cashOut,
+            investedMinor = invested,
+            refundsMatchedMinor = refundsMatched,
+            refundsUnmatchedCount = refundsUnmatched,
         )
     }
 

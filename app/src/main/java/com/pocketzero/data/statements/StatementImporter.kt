@@ -86,8 +86,7 @@ class StatementImporter @Inject constructor(
             val learnedCategory = vpa?.let { v -> rules.firstOrNull { it.userDefined && it.merchantPattern == Categorizer.vpaPattern(v) }?.categoryId }
             val category = when {
                 learnedCategory != null && s.autoCategorize -> learnedCategory
-                type == TransactionType.TRANSFER || type == TransactionType.CREDIT_CARD_PAYMENT -> CategoryIds.TRANSFERS
-                type == TransactionType.CASH_WITHDRAWAL -> CategoryIds.CASH
+                type != TransactionType.INCOME && Categorizer.typeCategory(type) != null -> Categorizer.typeCategory(type)!!
                 !s.autoCategorize -> if (direction == Direction.CREDIT) CategoryIds.INCOME else CategoryIds.OTHERS
                 else -> merchant?.let { categorizer.suggest(it, rules) }
                     ?: categorizer.suggest(row.narration, rules)

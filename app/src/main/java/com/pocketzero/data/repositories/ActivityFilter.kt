@@ -43,8 +43,9 @@ data class ActivityFilter(
         when (kind) {
             ActivityKind.ALL, ActivityKind.SHARED -> Unit
             ActivityKind.EXPENSES -> where += "transactionType IN ('EXPENSE','CASH_WITHDRAWAL')"
-            ActivityKind.INCOME -> where += "transactionType = 'INCOME'"
-            ActivityKind.TRANSFERS -> where += "transactionType IN ('TRANSFER','CREDIT_CARD_PAYMENT')"
+            ActivityKind.INCOME -> where += "transactionType IN ('INCOME','INCOME_REVERSAL')"
+            // Money that moves without being spending or income: transfers, card bills, investments, loans received.
+            ActivityKind.TRANSFERS -> where += "transactionType IN ('TRANSFER','CREDIT_CARD_PAYMENT','INVESTMENT','INVESTMENT_RETURN','LOAN_DISBURSEMENT')"
             ActivityKind.REFUNDS -> where += "transactionType IN ('REFUND','REVERSAL')"
             ActivityKind.PENDING -> where += "reviewStatus != 'CONFIRMED'"
         }

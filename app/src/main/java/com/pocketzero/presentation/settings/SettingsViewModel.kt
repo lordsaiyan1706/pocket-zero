@@ -104,6 +104,7 @@ class SettingsViewModel @Inject constructor(
     fun setBudget(minor: Long?) = launch { repo.setMonthlyBudget(minor) }
     fun setStartingBalance(minor: Long?) = launch { repo.setStartingBalance(minor) }
     fun setCountCash(v: Boolean) = launch { repo.setCountCash(v) }
+    fun setCountInvestments(v: Boolean) = launch { repo.setCountInvestments(v) }
     fun setBiometric(v: Boolean) = launch { repo.setBiometricLock(v) }
     fun setSelfIdentity(names: Set<String>, vpas: Set<String>, accounts: Set<String>) = launch { repo.setSelfIdentity(names, vpas, accounts) }
     fun deleteRule(id: String) = launch { categoryRepository.deleteRule(id) }

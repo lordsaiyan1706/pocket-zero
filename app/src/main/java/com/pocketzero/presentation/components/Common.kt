@@ -319,7 +319,8 @@ object CategoryVisuals {
     fun name(categoryId: String, categories: Map<String, Category>): String = categories[categoryId]?.name ?: categoryId.replaceFirstChar { it.uppercase() }
 }
 
-fun Transaction.isMoneyIn(): Boolean = type == TransactionType.INCOME || type == TransactionType.REFUND || type == TransactionType.REVERSAL
+fun Transaction.isMoneyIn(): Boolean = type == TransactionType.INCOME || type == TransactionType.REFUND || type == TransactionType.REVERSAL ||
+    type == TransactionType.INVESTMENT_RETURN || type == TransactionType.LOAN_DISBURSEMENT
 
 fun Transaction.isNeutral(): Boolean = type == TransactionType.TRANSFER || type == TransactionType.CREDIT_CARD_PAYMENT || type == TransactionType.UNKNOWN
 
@@ -454,9 +455,5 @@ fun AnimatedCheck(modifier: Modifier = Modifier, color: Color = Pz.colors.primar
     }
 }
 
-fun categoryForTypeDefault(type: TransactionType): String = when (type) {
-    TransactionType.INCOME -> CategoryIds.INCOME
-    TransactionType.TRANSFER, TransactionType.CREDIT_CARD_PAYMENT -> CategoryIds.TRANSFERS
-    TransactionType.CASH_WITHDRAWAL -> CategoryIds.CASH
-    else -> CategoryIds.OTHERS
-}
+fun categoryForTypeDefault(type: TransactionType): String =
+    com.pocketzero.domain.categorization.Categorizer.typeCategory(type) ?: CategoryIds.OTHERS

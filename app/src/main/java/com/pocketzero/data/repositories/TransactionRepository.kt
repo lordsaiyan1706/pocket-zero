@@ -232,12 +232,8 @@ class TransactionRepository @Inject constructor(
     }
 
     suspend fun setType(id: String, type: TransactionType) = update(id) { tx ->
-        val category = when (type) {
-            TransactionType.INCOME -> CategoryIds.INCOME
-            TransactionType.TRANSFER, TransactionType.CREDIT_CARD_PAYMENT -> CategoryIds.TRANSFERS
-            TransactionType.CASH_WITHDRAWAL -> CategoryIds.CASH
-            else -> if (tx.categoryId == CategoryIds.INCOME || tx.categoryId == CategoryIds.TRANSFERS) CategoryIds.OTHERS else tx.categoryId
-        }
+        val implied = setOf(CategoryIds.INCOME, CategoryIds.TRANSFERS, CategoryIds.CASH, CategoryIds.INVESTMENTS)
+        val category = Categorizer.typeCategory(type) ?: if (tx.categoryId in implied) CategoryIds.OTHERS else tx.categoryId
         tx.copy(type = type, categoryId = category)
     }
 

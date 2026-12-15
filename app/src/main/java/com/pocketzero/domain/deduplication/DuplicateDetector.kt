@@ -39,8 +39,8 @@ class DuplicateDetector {
     enum class Group { OUT, IN, BACK, MOVE, UNKNOWN }
 
     fun group(type: TransactionType): Group = when (type) {
-        TransactionType.EXPENSE, TransactionType.CASH_WITHDRAWAL -> Group.OUT
-        TransactionType.INCOME -> Group.IN
+        TransactionType.EXPENSE, TransactionType.CASH_WITHDRAWAL, TransactionType.INVESTMENT, TransactionType.INCOME_REVERSAL -> Group.OUT
+        TransactionType.INCOME, TransactionType.INVESTMENT_RETURN, TransactionType.LOAN_DISBURSEMENT -> Group.IN
         TransactionType.REFUND, TransactionType.REVERSAL -> Group.BACK
         TransactionType.TRANSFER, TransactionType.CREDIT_CARD_PAYMENT -> Group.MOVE
         TransactionType.UNKNOWN -> Group.UNKNOWN

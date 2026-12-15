@@ -79,7 +79,7 @@ object PaymentMethodDetector {
  */
 object DirectionDetector {
     private val explicitCredit = Regex(
-        "\\b(?:paid you|sent you|you(?:'ve| have)? received|received (?:rs|inr|₹|from|a payment|money|payment)|credited (?:to|in|into) your|has been credited|is credited|refund(?:ed)?|reversed|reversal|cashback of|deposited)",
+        "\\b(?:paid you|sent you|you(?:'ve| have)? received|received (?:rs|inr|₹|from|a payment|money|payment)|credited (?:to|in|into) your|has been credited|is credited|refund(?:ed)?|reversed|reversal|cashback of|deposited|(?:has been|was|is) (?:successfully )?disbursed)",
         RegexOption.IGNORE_CASE,
     )
     private val explicitDebit = Regex(

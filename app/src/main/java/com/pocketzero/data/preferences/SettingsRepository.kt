@@ -51,6 +51,8 @@ data class AppSettings(
     val countCashAsSpending: Boolean = true,
     /** Count credit card bill payments as spending (card purchases are then left out). */
     val countCardBills: Boolean = false,
+    /** Count SIPs and other investments as spending. Off by default: investing isn't consuming. */
+    val countInvestments: Boolean = false,
     val selfNames: Set<String> = emptySet(),
     val selfVpas: Set<String> = emptySet(),
     val selfAccounts: Set<String> = emptySet(),
@@ -128,6 +130,7 @@ class SettingsRepository @Inject constructor(
         val savingsBalance = longPreferencesKey("savings_balance_minor")
         val showPersonality = booleanPreferencesKey("show_personality")
         val countCardBills = booleanPreferencesKey("count_card_bills")
+        val countInvestments = booleanPreferencesKey("count_investments")
         val detectorVersion = intPreferencesKey("detector_rules_version")
         val enrichmentVersion = intPreferencesKey("enrichment_version")
         val bootSeen = booleanPreferencesKey("boot_animation_seen")
@@ -171,6 +174,7 @@ class SettingsRepository @Inject constructor(
                 savingsBalanceMinor = p[Keys.savingsBalance],
                 showPersonality = p[Keys.showPersonality] ?: d.showPersonality,
                 countCardBills = p[Keys.countCardBills] ?: d.countCardBills,
+                countInvestments = p[Keys.countInvestments] ?: d.countInvestments,
                 bootAnimationSeen = p[Keys.bootSeen] ?: d.bootAnimationSeen,
             )
         }
@@ -235,6 +239,7 @@ class SettingsRepository @Inject constructor(
     suspend fun restoreDismissedRecurring() = edit { it.remove(Keys.dismissedRecurring) }
     suspend fun setEssentialCategories(ids: Set<String>) = edit { it[Keys.essential] = ids }
     suspend fun setCountCardBills(v: Boolean) = edit { it[Keys.countCardBills] = v }
+    suspend fun setCountInvestments(v: Boolean) = edit { it[Keys.countInvestments] = v }
     suspend fun setShowPersonality(v: Boolean) = edit { it[Keys.showPersonality] = v }
     suspend fun setSavingsBalance(minor: Long?) = edit { if (minor == null || minor < 0) it.remove(Keys.savingsBalance) else it[Keys.savingsBalance] = minor }
     suspend fun setBootAnimationSeen() = edit { it[Keys.bootSeen] = true }
@@ -246,3 +251,6 @@ class SettingsRepository @Inject constructor(
 
     suspend fun clear() = context.dataStore.edit { it.clear() }
 }
+
+/** The one place settings become accounting rules: every screen builds its totals from this. */
+fun AppSettings.spendingRules() = com.pocketzero.domain.insights.SpendingRules(currency, countCashAsSpending, countCardBills, countInvestments)

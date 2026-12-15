@@ -179,6 +179,25 @@ fun InsightsContent(
                     if (summary.transfersMinor > 0) {
                         Text("${Formatters.money(summary.transfersMinor, s.currency)} in transfers and card bills not counted", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
                     }
+                    if (summary.refundsMinor > 0) {
+                        Text(
+                            "Spent ${Formatters.money(summary.grossExpenseMinor, s.currency)} before ${Formatters.money(summary.refundsMinor, s.currency)} of refunds" +
+                                if (summary.refundsUnmatchedCount > 0) " (${summary.refundsUnmatchedCount} not linked to a purchase)" else "",
+                            style = Pz.type.bodySmall, color = Pz.colors.tertiary,
+                        )
+                    }
+                    if (summary.investedMinor > 0) {
+                        Text("${Formatters.money(summary.investedMinor, s.currency)} invested, kept apart from spending", style = Pz.type.bodySmall, color = Pz.colors.tertiary)
+                    }
+                    if (summary.cashInMinor > 0 || summary.cashOutMinor > 0) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        val flow = summary.netCashFlowMinor
+                        Text(
+                            "Cash flow: ${Formatters.money(summary.cashInMinor, s.currency)} in, ${Formatters.money(summary.cashOutMinor, s.currency)} out " +
+                                "(${if (flow >= 0) "+" else "−"}${Formatters.money(kotlin.math.abs(flow), s.currency)})",
+                            style = Pz.type.bodySmall, color = Pz.colors.secondary,
+                        )
+                    }
                 }
             }
             // 7. Financial health.

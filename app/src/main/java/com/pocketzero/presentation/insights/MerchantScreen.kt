@@ -1,5 +1,6 @@
 package com.pocketzero.presentation.insights
 
+import com.pocketzero.data.preferences.spendingRules
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -85,7 +86,7 @@ class MerchantViewModel @Inject constructor(
         val calendar = com.pocketzero.domain.insights.Cycles.calendar(s.cycleMode, s.cycleStartDay, s.salarySource, all, today, zone)
         MerchantUiState(
             loading = false,
-            detail = intelligence.merchantDetail(txs, key, today, SpendingRules(s.currency, s.countCashAsSpending, s.countCardBills), calendar),
+            detail = intelligence.merchantDetail(txs, key, today, s.spendingRules(), calendar),
             transactions = txs,
             categories = cats.associateBy { it.id },
             currency = s.currency,

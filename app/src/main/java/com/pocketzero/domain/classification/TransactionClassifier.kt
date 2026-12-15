@@ -43,10 +43,23 @@ class TransactionClassifier(
         private val selfTransfer = rx("\\b(?:self[- ]?transfer|to self|own account|between your accounts|to your (?:own )?(?:a/?c|account)\\s*[xX*]+\\d|from your (?:own )?(?:a/?c|account)\\s*[xX*]+\\d.{0,40}to your)")
         private val walletLoad = rx("\\b(?:added to (?:your )?(?:paytm |amazon pay |phonepe |mobikwik |freecharge )?(?:wallet|balance)|wallet (?:top[- ]?up|load(?:ed)?)|money added)")
         private val cardBillMerchants = setOf("cred", "cred club", "dreamplug")
+        /** Money put into an investment. "Groww" or "Zerodha" alone could be a fee, so the wording has to say so. */
+        private val investmentOut = rx("\\b(?:sip|systematic investment|mutual fund|mf (?:purchase|investment|sip)|(?:units|investment) (?:allotted|purchased)|nps (?:contribution|tier)|ppf (?:deposit|contribution)|recurring deposit|(?:fixed|term) deposit (?:booked|opened|created))\\b")
+        private val investmentIn = rx("\\b(?:redemption|redeemed|(?:fixed|term) deposit (?:(?:has |was |is )?(?:matured|closed)|maturity)|maturity (?:amount|proceeds)|sale of units)\\b")
+        private val loanDisbursal = rx("\\b(?:loan (?:amount )?(?:of .{0,25})?(?:has been |is |was )?disbursed|disburse?ment of (?:your )?(?:personal |home |car )?loan|loan disbursal)\\b")
+        private val reversedCredit = rx("\\b(?:reversal of (?:the )?(?:credit|salary|neft|imps|rtgs)|(?:credit|salary) (?:has been |was )?reversed|reversed (?:the )?(?:credit|amount credited)|wrongly credited)")
+        private val cashDeposit = rx("\\b(?:cash deposit(?:ed)?|deposited in cash|cash dep)\\b")
 
         val DEFAULT_RULES: List<ClassificationRule> = listOf(
             ClassificationRule { i -> if (i.parsed.direction == Direction.CREDIT && reversal.containsMatchIn(i.text)) TransactionType.REVERSAL else null },
             ClassificationRule { i -> if (i.parsed.direction == Direction.CREDIT && refund.containsMatchIn(i.text)) TransactionType.REFUND else null },
+            // Money taken back after being credited: reduces income, it's not spending.
+            ClassificationRule { i -> if (i.parsed.direction == Direction.DEBIT && reversedCredit.containsMatchIn(i.text)) TransactionType.INCOME_REVERSAL else null },
+            ClassificationRule { i -> if (i.parsed.direction == Direction.CREDIT && loanDisbursal.containsMatchIn(i.text)) TransactionType.LOAN_DISBURSEMENT else null },
+            ClassificationRule { i -> if (i.parsed.direction == Direction.CREDIT && investmentIn.containsMatchIn(i.text)) TransactionType.INVESTMENT_RETURN else null },
+            ClassificationRule { i -> if (i.parsed.direction == Direction.DEBIT && investmentOut.containsMatchIn(i.text)) TransactionType.INVESTMENT else null },
+            // Your own cash into your account moves money between your pockets.
+            ClassificationRule { i -> if (i.parsed.direction == Direction.CREDIT && cashDeposit.containsMatchIn(i.text)) TransactionType.TRANSFER else null },
             ClassificationRule { i ->
                 if (i.parsed.direction == Direction.DEBIT && (cash.containsMatchIn(i.text) || i.parsed.paymentMethod == PaymentMethod.ATM)) {
                     TransactionType.CASH_WITHDRAWAL

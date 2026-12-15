@@ -61,6 +61,19 @@ object TransactionDetector {
         RegexOption.IGNORE_CASE,
     )
 
+    /**
+     * A loan that has actually been paid out: past tense, into one of the user's masked accounts, and none of the
+     * wording offers use. Everything else that mentions a loan still needs a reference or a debit.
+     */
+    private val loanDisbursed = Regex(
+        "\\b(?:has been|was|is) (?:successfully )?disbursed\\b.{0,120}?\\b(?:a/?c|acct|account)\\s*(?:no\\.?\\s*)?[xX*]+\\d{3,}",
+        RegexOption.IGNORE_CASE,
+    )
+    private val offerWording = Regex(
+        "\\b(?:pre-?approved|can be|could be|ready to be|apply|eligible|offer|click|avail|t ?& ?c|tnc|up ?to (?:rs|inr|₹)|instant(?:ly)?)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** General marketing; only ignored when nothing confirms a real movement. */
     private val promotional = Regex(
         "\\b(?:win|won a|get flat|get up ?to|discount|coupon|voucher|upgrade|claim|scratch card|limited period|hurry|sale|deal|cashback up ?to)\\b",
@@ -68,7 +81,7 @@ object TransactionDetector {
     )
 
     private val transactionVerb = Regex(
-        "\\b(?:debited|credited|paid|spent|sent|received|withdrawn|deposited|refund(?:ed)?|reversed|transferred|trf|purchase|charged|deducted|added to|" +
+        "\\b(?:debited|credited|paid|spent|sent|received|withdrawn|deposited|disbursed|refund(?:ed)?|reversed|transferred|trf|purchase|charged|deducted|added to|" +
             "payment (?:of .{0,60}?)?(?:was |is |has been )?successful|thank you for (?:your )?payment|txn of|transaction of|paid you|sent you)\\b",
         RegexOption.IGNORE_CASE,
     )
@@ -88,7 +101,8 @@ object TransactionDetector {
         // "Ignore if already paid" is a reminder, not a payment.
         if (billOrReminder.containsMatchIn(text) && !confirmed && !hasReference) return Outcome.NOT_TRANSACTION
         // Loan/credit offers talk about money being credited that hasn't moved.
-        if (creditOffer.containsMatchIn(text) && !isMoneyBack && !hasReference && !debitConfirmed.containsMatchIn(text)) return Outcome.NOT_TRANSACTION
+        val disbursed = loanDisbursed.containsMatchIn(text) && !offerWording.containsMatchIn(text)
+        if (creditOffer.containsMatchIn(text) && !isMoneyBack && !hasReference && !disbursed && !debitConfirmed.containsMatchIn(text)) return Outcome.NOT_TRANSACTION
         if (promotional.containsMatchIn(text) && !confirmed && !hasReference) return Outcome.NOT_TRANSACTION
         if (AmountExtractor.extract(text) == null) return Outcome.NOT_TRANSACTION
         return Outcome.TRANSACTION

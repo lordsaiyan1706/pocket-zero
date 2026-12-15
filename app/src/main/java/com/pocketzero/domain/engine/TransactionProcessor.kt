@@ -323,12 +323,7 @@ class TransactionProcessor(
         return null
     }
 
-    private fun defaultCategory(type: TransactionType) = when (type) {
-        TransactionType.INCOME -> CategoryIds.INCOME
-        TransactionType.TRANSFER, TransactionType.CREDIT_CARD_PAYMENT -> CategoryIds.TRANSFERS
-        TransactionType.CASH_WITHDRAWAL -> CategoryIds.CASH
-        else -> CategoryIds.OTHERS
-    }
+    private fun defaultCategory(type: TransactionType) = Categorizer.typeCategory(type) ?: CategoryIds.OTHERS
 
     private fun toTransaction(c: TransactionCandidate, categoryId: String, status: ReviewStatus, linked: String?, now: Long) = Transaction(
         id = newId(),
