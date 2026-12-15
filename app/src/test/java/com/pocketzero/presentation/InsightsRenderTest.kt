@@ -1,5 +1,8 @@
 package com.pocketzero.presentation
 
+import com.pocketzero.presentation.insights.SpendingCalendarView
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -181,6 +184,23 @@ class InsightsRenderTest {
             loading = false, detail = detail, transactions = allTxs.filter { it.merchantKey == "swiggy" }.sortedByDescending { it.occurredAt }, categories = s.categories,
         )
         capture("merchant") { com.pocketzero.presentation.insights.MerchantContent(ui, {}, {}) }
+    }
+
+    /** The spending calendar for a cycle that runs 28 Nov – 27 Dec, with a few no-spend days. */
+    @Test @Config(qualifiers = "w411dp-h1100dp-xxhdpi") fun calendar() {
+        val s = state()
+        val today = LocalDate.of(2026, 12, 18)
+        val cycle = com.pocketzero.domain.insights.Cycle(LocalDate.of(2026, 11, 28), LocalDate.of(2026, 12, 27))
+        val quiet = setOf(5, 6, 13).map { LocalDate.of(2026, 12, it) }.toSet()
+        val txs = allTxs.filter { java.time.Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() !in quiet }
+        val summary = InsightsCalculator(zone).cycle(txs, cycle, today, SpendingRules("INR", true))
+        val cal = com.pocketzero.domain.insights.SpendingCalendars.build(summary.daily, cycle, today, java.time.DayOfWeek.MONDAY)
+        val items = txs.filter { it.type == TransactionType.EXPENSE }.groupBy { java.time.Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
+        capture("insights_calendar") {
+            Column(Modifier.padding(20.dp)) {
+                SpendingCalendarView(cal, items, "INR", s.categories, {})
+            }
+        }
     }
 
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun top() { val s = state(); capture("insights_top") { InsightsContent(s, {}, {}) } }

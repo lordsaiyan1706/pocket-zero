@@ -66,6 +66,10 @@ data class InsightsState(
     val cycle: com.pocketzero.domain.insights.Cycle = com.pocketzero.domain.insights.Cycle.of(month),
     /** Credit card bills paid this cycle and whether card purchases are captured; null without bills. */
     val cardBills: com.pocketzero.domain.insights.CardBills? = null,
+    /** The cycle as a calendar of daily spending. */
+    val calendar: com.pocketzero.domain.insights.SpendingCalendar? = null,
+    /** Spending and refunds on each day of the cycle, newest first, for the calendar's day view. */
+    val dayItems: Map<LocalDate, List<com.pocketzero.domain.models.Transaction>> = emptyMap(),
 )
 
 @HiltViewModel
@@ -180,6 +184,15 @@ class InsightsViewModel @Inject constructor(
             showPersonality = s.showPersonality,
             cycle = cycle,
             cardBills = analytics.cardBills(realTxs, cycle, today, rules),
+            calendar = com.pocketzero.domain.insights.SpendingCalendars.build(
+                summary.daily, cycle, today, java.time.temporal.WeekFields.of(java.util.Locale.getDefault()).firstDayOfWeek,
+            ),
+            dayItems = txs.asSequence()
+                .filter { rules.isSpending(it) || rules.isRefund(it) }
+                .map { java.time.Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() to it }
+                .filter { it.first in cycle }
+                .groupBy({ it.first }, { it.second })
+                .mapValues { (_, l) -> l.sortedByDescending { it.occurredAt } },
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InsightsState())
 }

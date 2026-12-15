@@ -84,6 +84,20 @@ otherwise *rough estimate*.
 - **Observations** are the existing factual lines. A category already shown against its 3-month average, and the
   overall month-to-month change when the pace line is shown, aren't repeated.
 
+## Spending calendar
+
+The "Daily" panel lays the selected cycle out as a calendar (`SpendingCalendars.build`). A cycle that starts on the
+28th or on salary day is drawn as it runs, so the grid can span two months; the first day of each month is labelled.
+Weeks start on the locale's first day.
+
+- **Shade** is one ink in four levels, ranked among the cycle's spending days (lowest day lightest, highest darkest), so
+  one big purchase doesn't wash out the rest. With fewer than four spending days, shade is proportional to the highest.
+- **Amounts** are the day's spending before refunds, by the same rules as every other figure (card bills, cash and
+  splits included or not as set). Refunds appear in the day's list.
+- The **highest day** carries an accent dot; **today** has a ring; days ahead are blank and never counted.
+- **No-spend days** and the longest run of them count elapsed days only.
+- Tapping a day lists its payments; each opens its detail (your share of a Splits-only expense has none to open).
+
 ## Spending behaviour
 
 From individual spending transactions in the month (before refunds):

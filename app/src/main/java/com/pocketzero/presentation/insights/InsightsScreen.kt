@@ -114,7 +114,7 @@ fun InsightsContent(
             item { SmartInsights(s, actions.openTransaction, actions.setCountCardBills) }
             // 3. Six-month trend and daily spending.
             item { Section("Six-month trend") { TrendChart(s.trend, s.currency) } }
-            // 3b. Daily spending this month.
+            // 3b. Daily spending: the cycle as a calendar.
             item {
                 Section("Daily") {
                     Row(Modifier.fillMaxWidth()) {
@@ -126,8 +126,10 @@ fun InsightsContent(
                             sub = summary.highestDay?.let { Formatters.fullDate(it.date) },
                         )
                     }
-                    Spacer(Modifier.height(Spacing.md))
-                    DailyBars(summary.daily.map { it.amountMinor })
+                    s.calendar?.let { cal ->
+                        Spacer(Modifier.height(Spacing.md))
+                        SpendingCalendarView(cal, s.dayItems, s.currency, s.categories, actions.openTransaction)
+                    }
                 }
             }
             // 4. Category breakdown: brushed bars, the largest category picked out in white.
@@ -275,28 +277,6 @@ private fun TrendChart(trend: List<Pair<java.time.YearMonth, Long>>, currency: S
                     Text(Formatters.shortMonth(m.atDay(1)), style = Pz.type.label, color = Pz.colors.secondary)
                     Text(Formatters.compact(v, currency), style = Pz.type.bodySmall, color = Pz.colors.tertiary)
                 }
-            }
-        }
-    }
-}
-
-/** One thin bar per day of the month, height proportional to spending. */
-@Composable
-private fun DailyBars(values: List<Long>) {
-    val max = values.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val on = Pz.controls.progressFill
-    val track = Pz.controls.chartTrack
-    Canvas(Modifier.fillMaxWidth().height(72.dp)) {
-        if (values.isEmpty()) return@Canvas
-        val colW = size.width / values.size
-        val barW = (colW * 0.5f).coerceAtLeast(2f)
-        values.forEachIndexed { i, v ->
-            val x = i * colW + colW / 2
-            drawLine(track, Offset(x, size.height), Offset(x, 0f), barW, androidx.compose.ui.graphics.StrokeCap.Round)
-            if (v > 0) {
-                val h = (v.toFloat() / max * size.height).coerceAtLeast(barW)
-                drawLine(on.copy(alpha = 0.75f), Offset(x, size.height), Offset(x, size.height - h), barW, androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(on, Offset(x - barW * 0.2f, size.height - barW / 2), Offset(x - barW * 0.2f, size.height - h + barW / 2), barW * 0.45f, androidx.compose.ui.graphics.StrokeCap.Round)
             }
         }
     }
